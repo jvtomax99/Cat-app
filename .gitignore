@@ -4,3 +4,8 @@ dist/review/
 qa-out/
 .env
 .env.*
+# Blender bedroom outputs (rebuilt by tools/blender/bedroom.py)
+models/bedroom/*.blend
+models/bedroom/*.blend1
+models/bedroom/*.exr
+models/bedroom/plan.json
