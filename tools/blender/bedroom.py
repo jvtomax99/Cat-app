@@ -106,6 +106,7 @@ M = {
     'view': (mat('view', tex=os.path.join(SRC, 'window-view.webp'), emit=os.path.join(SRC, 'window-view.webp'), emit_strength=1.), 0),
     'leaf': (mat('leaf', color=srgb('#5d6b45'), rough=.6), 1),
     'pot': (mat('pot', color=srgb('#b9a993'), rough=.85), 1),
+    'beyond': (mat('beyond', color=(0, 0, 0), emit=srgb('#a08d74'), emit_strength=.12), 0),
     'glow': (mat('glow', color=(1, 1, 1), emit=srgb('#fff1dc'), emit_strength=0), 1),
 }
 # The ceiling's little round downlights, lit at night only.
@@ -191,9 +192,10 @@ wall('wall-west', X0 - TH, X0, 0, T, ZN, ZS)
 wall('wall-east-0', X1, X1 + TH, 0, T, ZN, b0)
 wall('wall-east-1', X1, X1 + TH, BD['h'], T, b0, b1)
 wall('wall-east-2', X1, X1 + TH, 0, T, b1, ZS)
-# (Behind the doorways: dark, so no daylight pours in from outside.)
-box('door-dark', 'bronze', d0, d1, 0, D['h'], ZS + TH, ZS + TH + .05, bake=False)
-box('bath-dark', 'bronze', X1 + TH, X1 + TH + .05, 0, BD['h'], b0, b1, bake=False)
+# (Behind the doorways: a dim plain glow, the next room, so no daylight
+# pours in from outside and the opening isn't a black hole.)
+box('door-dark', 'beyond', d0, d1, 0, D['h'], ZS + TH, ZS + TH + .05, bake=False)
+box('bath-dark', 'beyond', X1 + TH, X1 + TH + .05, 0, BD['h'], b0, b1, bake=False)
 # Skirting and the doorways' white linings.
 for args in [(X0, d0, ZS - .04, ZS), (d1, X1, ZS - .04, ZS), (X0, X1, ZN, ZN + .04)]:
     box('skirt', 'paint', args[0], args[1], 0, .16, args[2], args[3])
@@ -234,12 +236,40 @@ for s in (-1, 1): curtain(W['x'] + s * 4.2)
 Bd = B['bed']; bz0, bz1 = Bd['z0'], Bd['z1']; bmz = (bz0 + bz1) / 2
 box('bed-frame', 'walnut', Bd['x0'] - .12, Bd['x1'] - .2, .28, .95, bz0 - .12, bz1 + .12, bevel=.06)
 box('bed-plinth', 'walnut', Bd['x0'] + .25, Bd['x1'] - .4, 0, .28, bz0 + .25, bz1 - .25)
-box('headboard', 'head', X1 - .5, X1 - .02, 0, 3.9, bz0 - .35, bz1 + .35, bevel=.24, segs=8, sub=1)
+def slab(name, key, x0, x1, z0, z1, h, rad, bevel=.12, n=10):
+    """An upright slab against the east wall, its top corners rounded by
+    `rad` (the headboard's shape), soft edges."""
+    pts = [(z0, 0), (z1, 0)]
+    for cz, a0 in ((z1 - rad, 0), (z0 + rad, pi / 2)):
+        for i in range(n + 1):
+            a = a0 + (pi / 2) * i / n; pts.append((cz + cos(a) * rad, h - rad + sin(a) * rad))
+    bm = bmesh.new(); vs = [bm.verts.new(P(x0, y, z)) for z, y in pts]
+    f = bm.faces.new(vs); bmesh.ops.recalc_face_normals(bm, faces=[f])
+    ext = bmesh.ops.extrude_face_region(bm, geom=[f])
+    bmesh.ops.translate(bm, verts=[v for v in ext['geom'] if isinstance(v, bmesh.types.BMVert)], vec=Vector((x1 - x0, 0, 0)))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    o = mesh_from(bm, name); link(o, key); smooth(o)
+    b = o.modifiers.new('bevel', 'BEVEL'); b.width = bevel; b.segments = 6; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(40)
+    o.modifiers.new('wn', 'WEIGHTED_NORMAL')
+    return o
+slab('headboard', 'head', X1 - .5, X1 - .02, bz0 - .4, bz1 + .4, 3.9, 1.1, bevel=.18)
+
+def pillow(name, key, x, y, z, w, h, t, tilt):
+    """A pillow: full in the middle, thin at its seams, leaning back."""
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=8, use_grid_fill=True)
+    for v in bm.verts:
+        u, q = v.co.y * 2, v.co.z * 2  # -1..1 across width and height
+        puff = (1 - .75 * u ** 4) * (1 - .75 * q ** 4)
+        v.co = Vector((v.co.x * t * puff, v.co.y * w * (1 - .06 * q * q), v.co.z * h * (1 - .08 * u * u)))
+    o = mesh_from(bm, name); o.location = P(x, y, z); o.rotation_euler = (0, -tilt, 0)
+    link(o, key); smooth(o)
+    sb = o.modifiers.new('sub', 'SUBSURF'); sb.levels = sb.render_levels = 1
+    return o
 mattress = box('mattress', 'sheet', Bd['x0'] + .05, Bd['x1'] - .5, .95, 1.5, bz0 + .02, bz1 - .02, bevel=.12, segs=4)
 pillows = [(6.25, 2.15, bmz - 1.25, 1, 'sheet'), (6.25, 2.15, bmz + 1.25, 1, 'sheet'), (5.85, 1.95, bmz - 1.1, .85, 'seat'), (5.85, 1.95, bmz + 1.1, .85, 'seat')]
 for x, y, z, s, k in pillows:
-    o = box('pillow', k, x - .22 * s, x + .22 * s, y - .5 * s, y + .5 * s, z - 1.05 * s, z + 1.05 * s, bevel=.2 * s, segs=4, sub=2)
-    o.rotation_euler = (0, -.35, 0)
+    pillow('pillow', k, x, y, z, 2.15 * s, 1.05 * s, .5 * s, .35)
 
 def drape(name, key, x0, x1, z0, z1, y, colliders, frames, res=.12, thick=.04, pin=None):
     """A cloth, laid flat at height y over the box x0..x1, z0..z1, falls on
@@ -276,8 +306,8 @@ for c in frame + [duvet]:
 
 # The bench at the foot: a walnut slab arched over two broad ends, a cushion.
 Bn = B['bench']
-box('bench', 'walnut', Bn['x0'], Bn['x1'], .78, 1.0, Bn['z0'], Bn['z1'], bevel=.08)
-for z in (Bn['z0'], Bn['z1'] - .42): box('bench-end', 'walnut', Bn['x0'], Bn['x1'], 0, .8, z, z + .42, bevel=.06)
+box('bench', 'walnut', Bn['x0'], Bn['x1'], .78, 1.0, Bn['z0'], Bn['z1'], bevel=.1, segs=5)
+for z in (Bn['z0'], Bn['z1'] - .42): box('bench-end', 'walnut', Bn['x0'], Bn['x1'], 0, .85, z, z + .42, bevel=.12, segs=5)
 box('bench-cushion', 'head', Bn['x0'] + .03, Bn['x1'] - .03, 1.0, Bn['top'], Bn['z0'] + .05, Bn['z1'] - .05, bevel=.1, segs=5, sub=1)
 
 # Bedside tables, a lamp on each: brass stick (by the door side), alabaster
@@ -368,6 +398,38 @@ cb('chair-seat', 'leather', C['x0'] + .45, C['x1'] - .1, .7, 1.05, C['z0'] + .2,
 back = cb('chair-back', 'leather', C['x0'] + .05, C['x0'] + .45, .9, C['top'], C['z0'] + .2, C['z1'] - .2, bevel=.15, segs=5, sub=1)
 back.rotation_euler = (0, .28, 0)
 back.location = P(C['x0'] + .5, (0.9 + C['top']) / 2, cz)
+# The Meshy chair (models/bedroom/src/chair.glb, made 2026-12-04), when it's
+# there: it takes the stand-in's place, sized to the plan's box, facing the
+# bed (east).
+CHAIR = os.path.join(SRC, 'chair.glb')
+if os.path.exists(CHAIR):
+    for o in chair:
+        OBJS[:] = [e for e in OBJS if e[0] is not o]; bpy.data.objects.remove(o)
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=CHAIR)
+    parts = [o for o in bpy.data.objects if o not in before and o.type == 'MESH']
+    for o in [o for o in bpy.data.objects if o not in before and o.type != 'MESH']:
+        for c in o.children: mw = c.matrix_world.copy(); c.parent = None; c.matrix_world = mw
+        bpy.data.objects.remove(o)
+    for o in parts:
+        for c in list(o.users_collection): c.objects.unlink(o)
+        col.objects.link(o)
+        o.rotation_euler.z += pi / 2  # (its front, glTF +z, turned to face east)
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(c) for o in parts for c in o.bound_box]
+    lo = Vector([min(p[i] for p in pts) for i in range(3)]); hi = Vector([max(p[i] for p in pts) for i in range(3)])
+    # (Fits the plan's footprint, x0..x1 by z0..z1, keeping its proportions.)
+    k = min((C['x1'] - C['x0']) / (hi.x - lo.x), (C['z1'] - C['z0']) / (hi.y - lo.y))
+    want = P(cx, 0, cz)
+    for o in parts:
+        o.scale = o.scale * k
+        o.location = (o.location - Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))) * k + want
+        m = o.data.materials[0]
+        M['meshy-' + m.name] = (m, 0); OBJS.append((o, 'meshy-' + m.name, True)); smooth(o)
+        # (Its shading is flattened by our own light: no shine painted on.)
+        bs = m.node_tree.nodes.get('Principled BSDF')
+        if bs: bs.inputs['Roughness'].default_value = .55
+    print('chair: Meshy model, scale', round(k, 3), 'height', round((hi.z - lo.z) * k, 2))
 side = B['side']
 cyl('side-table', 'stone', side['x'], side['top'] / 2, side['z'], side['r'], side['top'], verts=48)
 box('side-books', 'paint', side['x'] - .28, side['x'] + .28, side['top'], side['top'] + .08, side['z'] - .2, side['z'] + .2)
@@ -465,6 +527,7 @@ def set_time(night):
     portal.energy = 30 if night else 1400; portal.color = (.4, .5, .9) if night else (1, .93, .84)
     for l in lamps: l.data.energy = 0 if not night else 160
     DOWN.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 8 if night else 0
+    M['beyond'][0].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = .03 if night else .12
     M['view'][0].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = .04 if night else 1.2
     bg.inputs['Color'].default_value = (.01, .012, .02, 1) if night else (.55, .7, 1, 1)
     bg.inputs['Strength'].default_value = .2 if night else 1.5
