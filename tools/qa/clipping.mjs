@@ -46,7 +46,7 @@ await page.evaluate(() => {
       // a stored-away decoration or a see-through glow.)
       if (!shown(m) && h < 1.5) return;
       const mat = Array.isArray(m.material) ? m.material[0] : m.material;
-      if (mat?.transparent && mat.opacity < .3 || mat?.visible === false) return;
+      if (mat?.transparent && mat.opacity < .3 || mat?.visible === false || m.userData.decal) return;
       const name = label(m, bb.getCenter(new V3())), idx = m.geometry.index, n = (idx ? idx.count : pos.count) / 3;
       // (A mirrored mesh's triangles wind the other way: flip them back. A
       // flat sheet facing one way (a wall as one plane) has its back as

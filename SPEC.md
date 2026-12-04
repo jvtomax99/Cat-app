@@ -252,6 +252,15 @@ as smoothly as in the kitchen today; old saves load. Not in it: decorating,
 a garden to walk in, seasonal looks for the new rooms, new care needs,
 bought models.
 
+The look upstairs and outside (2026-12-03): three reference pictures in
+`docs/house/` (`reference-bedroom.jpg`, `reference-bathroom.jpg`,
+`reference-outside.jpg`): cream plaster, walnut, cognac leather, bronze
+window bars, linen curtains. The bedroom is restyled to its picture first
+(on the preview); the bathroom and the outside follow, one at a time, after a
+phone check. Done when: each room, in its Room view on a phone, has the
+picture's main pieces and colours, runs as smoothly as before, and she still
+does everything she did there. Her window seat stays (not in the picture).
+
 ## Not in v1 (draft, Merlin to confirm)
 - Picking her up or carrying her, dragging food or the brush to her (plan
   B of phase 14; "Later" unless Merlin approves).

@@ -651,7 +651,7 @@ export class Hall {
       this.bedDoorGroup.visible = this.upWalls[1].visible;
       this.bedroom.group.visible = up; this.bedLeaf.visible = up;
       this.bathroom.group.visible = up;
-      if (up) this.bedroom.update(camera);
+      if (up) this.bedroom.update(camera, dt, night);
       this.upWindow.visible = up && this.upFront[1].visible;
       // (The front door goes with its wall; the skirting with the kitchen's.)
       this.frontDoor.visible = this.frontWalls[0].visible;

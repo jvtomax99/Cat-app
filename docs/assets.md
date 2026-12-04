@@ -4,6 +4,7 @@ Everything in this project is for a public website. All rules below assume that.
 ## For Mochi
 - Budget: $50 total for all asset and design buys (set by Merlin, 2026-11-11). Ask before anything that would go over it.
 - Mochi stays on her original Meshy model. Paid Meshy is reserved for new characters (Miso, maybe a dog), per TEAM-INSTRUCTIONS.md.
+- Exception (Merlin, 2026-12-04): Meshy and Runway may be used for the house's furniture and pictures where they do better than free models (first use: the baked bedroom, `docs/bedroom-baked-plan.md`).
 - Orion's reference images are never shipped (we don't hold their rights). Textures drawn in code from them are fine, and so are ready-made textures with a license that fits rule 7.
 - The site is served from dist/, so new assets go in dist/assets/models, dist/assets/textures, dist/assets/images, dist/assets/icons, dist/assets/fonts, dist/assets/sounds. Source files that aren't served (originals, raw recordings) go in models/ or sources/.
 - This repo is public. See rule 9 before adding any paid file.

@@ -76,7 +76,8 @@ check('her spots in the bedroom are on free floor', walks.spots === 0, `${walks.
 
 // Home to the study.
 await page.evaluate(() => { kitten.setActivity('sit'); kitten.walkToRoom('room', () => kitten.setActivity('sit', 30)); });
-r = await until(s => s.place === 'room' && s.act === 'sit' && s.mode === 'idle', 9000);
+// (Done on arriving: once home she may pick a thing of her own, the sill say, before she sits.)
+r = await until(s => s.place === 'room', 9000);
 check('she walks home to the study', r.s.place === 'room' && r.s.y < .1, `${r.frames} frames, ${JSON.stringify(r.s)}`);
 check('no page errors', !errors.length, errors.slice(0, 3).join(' | '));
 console.log(`${results.filter(Boolean).length} of ${results.length} passed`);

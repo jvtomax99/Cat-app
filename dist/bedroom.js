@@ -1,6 +1,10 @@
 // Mochi's bedroom (phase 21, step 3): over the kitchen, through the
-// landing's door. A big bed against the east wall, a window seat in the
-// north wall, a wardrobe, a dresser with a mirror, a chaise, a rug, a fig.
+// landing's door. A big bed against the east wall with a bench at its foot
+// and a painting over it, a window seat in the north wall between linen
+// curtains, a walnut armoire, a dresser with a mirror, a leather lounge
+// chair and a stone side table, a big cream rug, a fig. (The look: Merlin's
+// reference picture, 2026-12-03: cream plaster, walnut, cognac leather,
+// bronze window bars.)
 // The bathroom's door (phase 21 step 4: bathroom.js) is in the east wall,
 // over the study's doorway.
 //
@@ -11,9 +15,29 @@
 // -16.45, over the kitchen's window wall). Heights here are above the
 // bedroom's floor; the hall adds its upper floor's height (`up`, 10).
 import * as THREE from 'three';
-import {canvasTexture, drawLinen, roundedBox} from './room.js';
+import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
+import {canvasTexture, roundedBox} from './room.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// Photo textures (Poly Haven, CC0; recoloured to the reference picture:
+// CREDITS.md), each with its bump map where it has one. Loaded once, shared.
+const loader = new THREE.TextureLoader(), texCache = {};
+function photo(name, repeat = 1, color = true) {
+  const t = loader.load(`assets/textures/${name}.webp`);
+  t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  const [rx, ry = rx] = [repeat].flat();
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4;
+  return t;
+}
+function fabric(name, repeat, {color = '#ffffff', roughness = 1, bump = .6, normal = true, side} = {}) {
+  const m = new THREE.MeshStandardMaterial({map: photo(name, repeat), color, roughness});
+  if (normal) { m.normalMap = photo(name + '-normal', repeat, false); m.normalScale.set(bump, bump); }
+  if (side) m.side = side;
+  return m;
+}
+// A plane's texture coordinates in world units (one tile every `tile`), so
+// a texture keeps its size on panels of any size.
+function worldUV(geo, w, h, tile) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / tile, uv.getY(i) * h / tile); return geo; }
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // The plan (hall frame).
@@ -31,8 +55,11 @@ export const B = {
   // (On the landing's wall, between the door and the wardrobe: from the
   // Room view, by the west wall, it would stand in front of everything.)
   dresser: {x0: -2.6, x1: .6, z0: -1.35, z1: -.45, top: 2.9},
-  chaise: {x0: -6.85, x1: -5.45, z0: -14.05, z1: -10.85, seat: .95},
-  rug: {x0: -3.2, x1: 1.8, z0: -12.8, z1: -8.5},
+  bench: {x0: 1.15, x1: 2.2, z0: -12.5, z1: -8.8, top: 1.22},
+  // (The lounge chair faces the bed; the side table by its arm.)
+  chair: {x0: -6.7, x1: -4.3, z0: -14.0, z1: -11.6, top: 2.8},
+  side: {x: -5.2, z: -10.5, r: .5, top: 1.15},
+  rug: {x0: -5.0, x1: 5.6, z0: -14.6, z1: -6.7},
   plant: {x: -6.2, z: -15.6},
 };
 const D = B.door, d0 = D.x - D.w / 2, d1 = D.x + D.w / 2;
@@ -46,7 +73,9 @@ const KEEP = [
   grow(B.tableX, B.east, B.tables[0][0], B.tables[0][1], .55), grow(B.tableX, B.east, B.tables[1][0], B.tables[1][1], .55),
   grow(B.wardrobe.x0, B.east, B.wardrobe.z0, B.south, .65),
   grow(B.dresser.x0, B.dresser.x1, B.dresser.z0, B.south, .6),
-  grow(B.west, B.chaise.x1, B.chaise.z0, B.chaise.z1, .65),
+  grow(B.bench.x0, B.bed.x0, B.bench.z0, B.bench.z1, .6),
+  grow(B.west, B.chair.x1, B.chair.z0, B.chair.z1, .65),
+  grow(B.side.x - B.side.r, B.side.x + B.side.r, B.side.z - B.side.r, B.side.z + B.side.r, .45),
   grow(B.seat.x0, B.seat.x1, B.north, B.seat.z1, .65),
   grow(B.plant.x - .55, B.plant.x + .55, B.plant.z - .55, B.plant.z + .55, .5),
   // (The door's leaf, open against the jamb.)
@@ -67,6 +96,8 @@ function blocked(a, b) {
 const CORNERS = KEEP.flatMap(r => [[r.x0 - .03, r.z0 - .03], [r.x1 + .03, r.z0 - .03], [r.x1 + .03, r.z1 + .03], [r.x0 - .03, r.z1 + .03]])
   .map(([x, z]) => V(x, 0, z)).filter(p => p.x >= FLOOR.x0 && p.x <= FLOOR.x1 && p.z >= FLOOR.z0 && p.z <= FLOOR.z1 && !KEEP.some(r => inside(p, r)));
 
+const NIGHT_VIEW = new THREE.Color('#1c2433'), DAY_VIEW = new THREE.Color('#ffffff');
+
 export class Bedroom {
   constructor(hall) {
     this.hall = hall;
@@ -80,19 +111,28 @@ export class Bedroom {
 
   build() {
     const H = this.hall, M = H.materials, U = this.up;
-    const lin = (base, seed, dark = .08) => new THREE.MeshStandardMaterial({map: canvasTexture(256, 256, (g, w, h) => drawLinen(g, w, h, {base, dark, seed})), roughness: 1});
+    // (Linen: the bedding, curtains, seat cushion, throw, tinted each; cream
+    // boucle: the headboard, the bench's cushion, the small pillows.)
     const N = this.materials = {
-      duvet: lin('#efe8dc', 61, .05), sheet: lin('#f6f1e8', 62, .03),
-      head: lin('#5d6b7c', 63, .1), throw: lin('#9a5a3a', 64, .14), seat: lin('#8c9a86', 65, .1),
-      rug: new THREE.MeshStandardMaterial({map: canvasTexture(512, 512, drawRug), roughness: 1}),
+      duvet: fabric('linen-cream', .9, {bump: .35}), sheet: fabric('linen-cream', .9, {color: '#fffdf8', bump: .25}),
+      head: fabric('boucle-cream', .7, {bump: .9}), throw: fabric('linen-cream', 1.4, {color: '#9eab9a', bump: .6}), seat: fabric('linen-cream', .9, {color: '#e6dac6', bump: .5}),
+      curtain: fabric('linen-cream', 1, {color: '#fffaf1', bump: .3, side: THREE.DoubleSide}),
+      rug: fabric('wool-rug', [7, 5.2], {color: '#ded1bc', bump: 1}), rugEdge: new THREE.MeshStandardMaterial({color: '#c6b598', roughness: 1}),
+      wall: fabric('plaster-cream', 1, {color: '#ebe2d6', roughness: .95, bump: .3}),
       paint: new THREE.MeshStandardMaterial({color: '#e4dccd', roughness: .55}),
+      // (Warmer and lighter than the hall's walnut: the picture's old brown furniture.)
+      walnut: new THREE.MeshStandardMaterial({map: photo('walnut'), color: '#8d7c6c', roughness: .42}),
+      leather: fabric('leather-cognac', .8, {roughness: .5, bump: .5}),
+      stone: new THREE.MeshStandardMaterial({map: canvasTexture(128, 128, drawStone), roughness: .8}),
+      bronze: new THREE.MeshStandardMaterial({color: '#3b2f27', roughness: .5, metalness: .35}),
+      art: new THREE.MeshStandardMaterial({map: canvasTexture(512, 256, drawArt), roughness: .95}),
     };
     const g = this.group;
     const batch = (mat, opts) => { const b = H.batch(mat, opts); const done = b.done; b.done = () => { const m = done(); if (m) g.add(m); return m; }; return b; };
     const add = (geo, mat, x, y, z, parent = g, cast = true) => { const m = H.mesh(geo, mat, parent, {cast}); m.position.set(x, y, z); return m; };
     // A wall panel (it hides when the camera swings round behind it).
     const wall = (w, h, x, y, z, ry) => {
-      const m = H.mesh(new THREE.PlaneGeometry(w, h), M.plaster, g, {cast: false});
+      const m = H.mesh(worldUV(new THREE.PlaneGeometry(w, h), w, h, 7), N.wall, g, {cast: false});
       m.position.set(x, U + y, z); m.rotation.y = ry;
       H.walls.push(m); this.walls.push(m);
       return m;
@@ -101,9 +141,8 @@ export class Bedroom {
     const lx = B.east - B.west, lz = B.south - B.north, mx = (B.west + B.east) / 2, mz = (B.south + B.north) / 2;
     // The floor (oak, as the landing's; the kitchen's ceiling under it) and
     // the doorway's sill.
-    // (The landing's oak, its boards at the same width across this bigger floor.)
-    const boards = M.oak.map.clone(); boards.wrapS = boards.wrapT = THREE.RepeatWrapping; boards.repeat.set(3.2, 3.6); boards.needsUpdate = true;
-    N.oak = new THREE.MeshStandardMaterial({map: boards, roughness: .5});
+    // (Paler than the landing's: the picture's bleached oak.)
+    N.oak = new THREE.MeshStandardMaterial({map: photo('oak-bleached', [3.4, 4]), color: '#ddcdb6', roughness: .6});
     const oak = batch(N.oak), white = batch(M.white, {cast: false});
     oak.box(B.west, B.east, U - .06, U, B.north, B.south); oak.box(d0, d1, U - .06, U, B.south, 0);
     white.box(B.west, B.east, U - .45, U - .06, B.north, B.south);
@@ -138,23 +177,44 @@ export class Bedroom {
     this.buildBathDoor(add);
     this.buildBed(add, batch);
     this.buildFurniture(add, batch);
-    // A rug at the bed's foot.
-    const R = B.rug, rug = add(new THREE.PlaneGeometry(R.x1 - R.x0, R.z1 - R.z0), N.rug, (R.x0 + R.x1) / 2, U + .012, (R.z0 + R.z1) / 2, g, false);
+    // A big cream rug, under the bed and out to the chair.
+    const R = B.rug, rug = add(new THREE.PlaneGeometry(R.x1 - R.x0 - .5, R.z1 - R.z0 - .5), N.rug, (R.x0 + R.x1) / 2, U + .014, (R.z0 + R.z1) / 2, g, false);
     rug.rotation.x = -Math.PI / 2;
+    // (Its plain border, a shade darker.)
+    add(new THREE.PlaneGeometry(R.x1 - R.x0, R.z1 - R.z0), N.rugEdge, (R.x0 + R.x1) / 2, U + .01, (R.z0 + R.z1) / 2, g, false).rotation.x = -Math.PI / 2;
+    this.buildLight(U);
     // A fig in the corner by the window seat.
     H.buildPlant(B.plant.x, B.plant.z, U); g.add(H.plant);
   }
 
-  // The window over the seat: the day's light in its glass, white bars, a
-  // deep reveal.
+  // The window over the seat: the day's light in its glass, slim bronze
+  // bars, a deep reveal; a linen curtain each side on a bronze rod.
   buildWindow(add) {
-    const M = this.hall.materials, W = B.window, U = this.up, g = new THREE.Group();
+    const M = this.hall.materials, N = this.materials, W = B.window, U = this.up, g = new THREE.Group();
     g.position.set(W.x, U, B.north); this.group.add(g);
-    add(new THREE.PlaneGeometry(W.w, W.h), M.glass, 0, W.sill + W.h / 2, .02, g, false);
-    for (const x of [-W.w / 2, -W.w / 6, W.w / 6, W.w / 2]) add(new THREE.BoxGeometry(.1, W.h, .12), M.white, x, W.sill + W.h / 2, .06, g, false);
-    for (const y of [W.sill, W.sill + W.h * .66, W.sill + W.h]) add(new THREE.BoxGeometry(W.w + .1, .1, .12), M.white, 0, y, .06, g, false);
-    for (const x of [-W.w / 2 - .06, W.w / 2 + .06]) add(new THREE.BoxGeometry(.12, W.h + .2, .3), M.white, x, W.sill + W.h / 2, .15, g, false);
-    add(new THREE.BoxGeometry(W.w + .24, .12, .3), M.white, 0, W.sill + W.h + .06, .15, g, false);
+    // (The view: sea, a headland, an olive tree, the terrace's pots.)
+    const view = canvasTexture(512, 512, drawView);
+    N.view = new THREE.MeshStandardMaterial({map: view, emissive: '#ffffff', emissiveMap: view, emissiveIntensity: .9, roughness: 1});
+    add(new THREE.PlaneGeometry(W.w, W.h), N.view, 0, W.sill + W.h / 2, .02, g, false);
+    // (One mesh for the bars, one for the curtains: they hide with the wall.)
+    const bars = [], bar = (w, h, d, x, y, z) => bars.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed());
+    for (const x of [-W.w / 2, -W.w / 4, 0, W.w / 4, W.w / 2]) bar(.08, W.h, .12, x, W.sill + W.h / 2, .06);
+    for (const y of [W.sill, W.sill + W.h * .5, W.sill + W.h]) bar(W.w + .08, .08, .12, 0, y, .06);
+    for (const x of [-W.w / 2 - .06, W.w / 2 + .06]) bar(.12, W.h + .2, .3, x, W.sill + W.h / 2, .15);
+    bar(W.w + .24, .12, .3, 0, W.sill + W.h + .06, .15);
+    const rodY = B.wallH - .55;
+    bars.push(new THREE.CylinderGeometry(.045, .045, W.w + 4.2, 8).rotateZ(Math.PI / 2).translate(0, rodY, .32).toNonIndexed());
+    g.add(this.hall.mesh(mergeGeometries(bars), N.bronze, g, {cast: false}));
+    // The curtains: pleated linen from the rod to just off the floor,
+    // clear of the seat's ends.
+    const cloth = [];
+    for (const s of [-1, 1]) {
+      const c = worldUV(new THREE.PlaneGeometry(1.25, rodY - .06, 20, 1), 1.25, rodY - .06, 1.6), p = c.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 15.1) * .07 * (p.getY(i) > 0 ? .7 : 1));
+      c.computeVertexNormals();
+      cloth.push(c.translate(s * 4.2, (rodY + .06) / 2, .32).toNonIndexed());
+    }
+    g.add(this.hall.mesh(mergeGeometries(cloth), N.curtain, g, {cast: false}));
     this.window = g;
   }
 
@@ -168,15 +228,17 @@ export class Bedroom {
     this.bathDoor = d;
   }
 
-  // The big bed: a walnut frame, an upholstered headboard against the east
-  // wall, a deep mattress, a cream duvet turned back, four pillows, a rust
-  // throw across the foot; a walnut table each side with a lamp.
+  // The big bed: a low walnut platform, a rounded cream headboard against
+  // the east wall, a deep mattress, a cream duvet turned back, four
+  // pillows, a sage throw across the foot; a walnut bench with a cream
+  // cushion at the foot; a walnut table each side with a lamp (one brass,
+  // one alabaster); the painting over the headboard.
   buildBed(add, batch) {
-    const M = this.hall.materials, N = this.materials, U = this.up, Bd = B.bed, g = this.group;
-    const mz = (Bd.z0 + Bd.z1) / 2, wz = Bd.z1 - Bd.z0, wood = batch(M.walnut);
-    wood.box(Bd.x0, Bd.x1 - .2, U + .25, U + .95, Bd.z0, Bd.z1);
-    for (const x of [Bd.x0 + .15, Bd.x1 - .35]) for (const z of [Bd.z0 + .15, Bd.z1 - .15]) wood.box(x - .1, x + .1, U, U + .25, z - .1, z + .1);
-    const head = add(roundedBox(.3, 3.2, wz + .4, .12), N.head, B.east - .2, U + 2.9, mz);
+    const H = this.hall, M = H.materials, N = this.materials, U = this.up, Bd = B.bed, g = this.group;
+    const mz = (Bd.z0 + Bd.z1) / 2, wz = Bd.z1 - Bd.z0, wood = batch(N.walnut), brass = batch(M.brass), stone = batch(N.stone);
+    wood.box(Bd.x0 - .12, Bd.x1 - .2, U + .28, U + .95, Bd.z0 - .12, Bd.z1 + .12);
+    wood.box(Bd.x0 + .25, Bd.x1 - .4, U, U + .28, Bd.z0 + .25, Bd.z1 - .25);
+    const head = add(roundedBox(.36, 2.6, wz + .5, .17), N.head, B.east - .22, U + 2.3, mz);
     const mat = add(roundedBox(Bd.x1 - Bd.x0 - .35, .6, wz - .1, .12), N.sheet, (Bd.x0 + Bd.x1 - .2) / 2, U + 1.25, mz);
     // The duvet over the foot two thirds, its edge turned back.
     const dx0 = Bd.x0 - .08, dx1 = Bd.x0 + 3.0;
@@ -184,7 +246,7 @@ export class Bedroom {
     add(roundedBox(.5, .14, wz + .1, .06), N.duvet, dx1 + .1, U + Bd.top - .05, mz).rotation.z = -.2;
     // Four pillows leaning on the headboard.
     for (const [z, x, y, s] of [[mz - 1.25, 6.35, 2.15, 1], [mz + 1.25, 6.35, 2.15, 1], [mz - 1.1, 5.95, 1.95, .85], [mz + 1.1, 5.95, 1.95, .85]]) {
-      const p = add(roundedBox(.45 * s, 1.0 * s, 2.1 * s, .2 * s), s < 1 ? N.duvet : N.sheet, x, U + y, z);
+      const p = add(roundedBox(.45 * s, 1.0 * s, 2.1 * s, .2 * s), s < 1 ? N.seat : N.sheet, x, U + y, z);
       p.rotation.z = .35;
     }
     // The throw, across the foot and hanging down each side.
@@ -192,37 +254,59 @@ export class Bedroom {
     thr.box(Bd.x0 + .3, Bd.x0 + 1.5, U + Bd.top, U + Bd.top + .05, Bd.z0 - .1, Bd.z1 + .1);
     for (const z of [Bd.z0 - .1, Bd.z1 + .05]) thr.box(Bd.x0 + .3, Bd.x0 + 1.5, U + .9, U + Bd.top + .05, z, z + .05);
     thr.done();
-    // The bedside tables, each with a lamp (lit in the evening).
-    for (const [z0, z1] of B.tables) {
-      wood.box(B.tableX, B.east - .05, U + B.tableTop - .1, U + B.tableTop, z0, z1);
-      wood.box(B.tableX + .05, B.east - .1, U + .9, U + B.tableTop - .1, z0 + .05, z1 - .05);
-      for (const x of [B.tableX + .08, B.east - .13]) for (const z of [z0 + .08, z1 - .08]) wood.box(x - .04, x + .04, U, U + .9, z - .04, z + .04);
-      const lamp = new THREE.Group(); lamp.position.set((B.tableX + B.east) / 2, U + B.tableTop, (z0 + z1) / 2); g.add(lamp);
-      add(new THREE.CylinderGeometry(.1, .15, .6, 14), M.pot, 0, .3, 0, lamp);
-      add(new THREE.CylinderGeometry(.22, .32, .45, 18, 1, true), M.shade, 0, .82, 0, lamp, false);
-    }
-    wood.done();
+    // The bench at the foot: a walnut slab over two broad ends, a cushion.
+    const Bn = B.bench, bz = (Bn.z0 + Bn.z1) / 2;
+    wood.box(Bn.x0, Bn.x1, U + .78, U + 1.0, Bn.z0, Bn.z1);
+    for (const z of [Bn.z0, Bn.z1 - .42]) wood.box(Bn.x0, Bn.x1, U, U + .78, z, z + .42);
+    add(roundedBox(Bn.x1 - Bn.x0 - .06, .26, Bn.z1 - Bn.z0 - .1, .11), N.head, (Bn.x0 + Bn.x1) / 2, U + Bn.top - .11, bz);
+    // The bedside tables (drawers, brass pulls), each with a lamp (lit in
+    // the evening).
+    B.tables.forEach(([z0, z1], i) => {
+      const tx = (B.tableX + B.east) / 2, tz = (z0 + z1) / 2;
+      wood.box(B.tableX - .04, B.east - .05, U + B.tableTop - .1, U + B.tableTop, z0 - .04, z1 + .04);
+      wood.box(B.tableX + .03, B.east - .1, U + .3, U + B.tableTop - .1, z0 + .03, z1 - .03);
+      for (const z of [z0 + .1, z1 - .1]) wood.box(B.tableX + .1, B.tableX + .2, U, U + .3, z - .05, z + .05);
+      for (const y of [.68, 1.2]) brass.box(B.tableX - .03, B.tableX + .03, U + y, U + y + .06, tz - .14, tz + .14);
+      const lamp = new THREE.Group(); lamp.position.set(tx, U + B.tableTop, tz); g.add(lamp);
+      if (i) { stone.add(new THREE.SphereGeometry(.27, 16, 12).scale(1, 1.15, 1), tx, U + B.tableTop + .3, tz); brass.add(new THREE.CylinderGeometry(.05, .05, .12, 10), tx, U + B.tableTop + .64, tz); }
+      else { brass.add(new THREE.CylinderGeometry(.16, .18, .05, 16), tx, U + B.tableTop + .025, tz); brass.add(new THREE.CylinderGeometry(.035, .035, .62, 8), tx, U + B.tableTop + .34, tz); brass.add(new THREE.SphereGeometry(.07, 10, 8), tx, U + B.tableTop + .3, tz); }
+      add(new THREE.CylinderGeometry(.24, .34, .46, 18, 1, true), M.shade, 0, .9, 0, lamp, false);
+    });
+    // The painting over the headboard, on the wall (it hides with it): a
+    // pale sea in a slim brass frame.
+    const wl = this.east[0], py = 6.1 - (wl.position.y - U), pz = mz - wl.position.z;
+    H.mesh(new THREE.BoxGeometry(4.9, 2.6, .06), M.brass, wl, {cast: false}).position.set(pz, py, .03);
+    H.mesh(new THREE.PlaneGeometry(4.78, 2.48), N.art, wl, {cast: false}).position.set(pz, py, .07);
+    wood.done(); brass.done(); stone.done();
     this.bed = mat; this.headboard = head;
   }
 
-  // The window seat (a built-in bench under the window, a sage cushion);
-  // the wardrobe along the landing's wall; the dresser and its mirror; the
-  // velvet chaise.
+  // The window seat (a built-in bench under the window, an oatmeal
+  // cushion); the walnut armoire along the landing's wall; the dresser and
+  // its mirror; the leather lounge chair and its stone side table.
   buildFurniture(add, batch) {
     const H = this.hall, M = H.materials, N = this.materials, U = this.up;
-    const S = B.seat, Wd = B.wardrobe, Dr = B.dresser, C = B.chaise;
-    const paint = batch(N.paint), wood = batch(M.walnut), brass = batch(M.brass);
+    const S = B.seat, Wd = B.wardrobe, Dr = B.dresser, C = B.chair, T = B.side;
+    const paint = batch(N.paint), wood = batch(N.walnut), brass = batch(M.brass), stone = batch(N.stone), leaf = batch(M.leaf);
     paint.box(S.x0, S.x1, U, U + S.top - .22, S.z0, S.z1);
     add(roundedBox(S.x1 - S.x0 - .1, .24, S.z1 - S.z0 - .08, .1), N.seat, (S.x0 + S.x1) / 2, U + S.top - .12, (S.z0 + S.z1) / 2);
-    for (const x of [S.x0 + .6, S.x1 - .6]) add(roundedBox(.8, .8, .25, .12), N.head, x, U + S.top + .35, S.z0 + .25).rotation.x = -.2;
-    // The wardrobe: two pairs of tall panelled doors under a cornice.
-    paint.box(Wd.x0, Wd.x1, U, U + Wd.top, Wd.z0 + .02, Wd.z1);
-    paint.box(Wd.x0 - .06, Wd.x1, U + Wd.top, U + Wd.top + .18, Wd.z0 - .06, Wd.z1);
+    add(roundedBox(.8, .8, .25, .12), N.throw, S.x0 + .6, U + S.top + .35, S.z0 + .25).rotation.x = -.2;
+    add(roundedBox(.8, .8, .25, .12), N.head, S.x1 - .6, U + S.top + .35, S.z0 + .25).rotation.x = -.2;
+    // The armoire: an old walnut press, two pairs of tall panelled doors
+    // on a plinth, under a stepped cornice.
+    wood.box(Wd.x0, Wd.x1, U + .25, U + Wd.top, Wd.z0 + .02, Wd.z1);
+    wood.box(Wd.x0 + .1, Wd.x1, U, U + .25, Wd.z0 + .12, Wd.z1);
+    wood.box(Wd.x0 - .08, Wd.x1, U + Wd.top, U + Wd.top + .14, Wd.z0 - .08, Wd.z1);
+    wood.box(Wd.x0 - .16, Wd.x1, U + Wd.top + .14, U + Wd.top + .26, Wd.z0 - .16, Wd.z1);
     const n = 4, dw = (Wd.x1 - Wd.x0) / n;
     for (let i = 0; i < n; i++) {
-      const x0 = Wd.x0 + i * dw + .12, x1 = Wd.x0 + (i + 1) * dw - .12;
-      for (const [y0, y1] of [[.5, 3.6], [3.9, 7.1]]) paint.box(x0, x1, U + y0, U + y1, Wd.z0 - .02, Wd.z0 + .02);
-      brass.add(new THREE.SphereGeometry(.06, 10, 8), i % 2 ? x0 + .1 : x1 - .1, U + 3.75, Wd.z0 - .06);
+      const x0 = Wd.x0 + i * dw + .14, x1 = Wd.x0 + (i + 1) * dw - .14;
+      // (Each panel a raised frame round a field.)
+      for (const [y0, y1] of [[.6, 3.5], [3.9, 7.2]]) {
+        wood.box(x0, x1, U + y0, U + y1, Wd.z0 - .03, Wd.z0 + .02);
+        wood.box(x0 + .14, x1 - .14, U + y0 + .14, U + y1 - .14, Wd.z0 - .06, Wd.z0 - .03);
+      }
+      brass.add(new THREE.SphereGeometry(.06, 10, 8), i % 2 ? x0 + .02 : x1 - .02, U + 3.7, Wd.z0 - .08);
     }
     // The dresser, against the landing's wall: four drawers, brass pulls.
     wood.box(Dr.x0, Dr.x1, U + .2, U + Dr.top, Dr.z0, Dr.z1);
@@ -233,19 +317,86 @@ export class Bedroom {
     }
     for (const x of [Dr.x0 + .1, Dr.x1 - .1]) wood.box(x - .05, x + .05, U, U + .2, Dr.z0 + .04, Dr.z0 + .14);
     // Its mirror, on the wall (it hides with the wall).
-    const wl = this.south[2], mxc = (Dr.x0 + Dr.x1) / 2;
+    const wl = this.south[2], mxc = (Dr.x0 + Dr.x1) / 2, dz = (Dr.z0 + Dr.z1) / 2;
     const frame = H.mesh(new THREE.BoxGeometry(2.0, 2.6, .06), M.brass, wl, {cast: false}); frame.position.set(-(mxc - wl.position.x), 4.6 - (wl.position.y - U), .03);
     const glass = H.mesh(new THREE.PlaneGeometry(1.8, 2.4), M.mirror, wl, {cast: false}); glass.position.set(-(mxc - wl.position.x), 4.6 - (wl.position.y - U), .07);
-    // On top: a little brass tray and a jug.
-    brass.add(new THREE.CylinderGeometry(.35, .35, .04, 20), mxc - .7, U + Dr.top + .02, (Dr.z0 + Dr.z1) / 2);
-    add(new THREE.CylinderGeometry(.14, .18, .55, 14), M.pot, mxc + .8, U + Dr.top + .28, (Dr.z0 + Dr.z1) / 2);
-    // The chaise: a velvet seat, its back rising at the window end.
-    const cx = (C.x0 + C.x1) / 2, cz = (C.z0 + C.z1) / 2;
-    add(roundedBox(C.x1 - C.x0, .5, C.z1 - C.z0, .15), M.velvet, cx, U + C.seat - .25, cz);
-    const back = add(roundedBox(C.x1 - C.x0, 1.6, .4, .15), M.velvet, cx, U + C.seat + .55, C.z0 + .3); back.rotation.x = -.35;
-    for (const x of [C.x0 + .15, C.x1 - .15]) for (const z of [C.z0 + .15, C.z1 - .15]) wood.box(x - .05, x + .05, U, U + C.seat - .5, z - .05, z + .05);
-    add(roundedBox(.7, .7, .22, .1), M.linen, cx + .1, U + C.seat + .3, C.z0 + .75).rotation.x = -.5;
-    paint.done(); wood.done(); brass.done();
+    // On top: a little brass tray, two books, a stone vase of olive twigs.
+    brass.add(new THREE.CylinderGeometry(.35, .35, .04, 20), mxc - .7, U + Dr.top + .02, dz);
+    paint.box(mxc - .25, mxc + .35, U + Dr.top, U + Dr.top + .1, dz - .22, dz + .22); stone.box(mxc - .2, mxc + .3, U + Dr.top + .1, U + Dr.top + .18, dz - .2, dz + .2);
+    const vx = mxc + .95, vy = U + Dr.top;
+    stone.add(new THREE.SphereGeometry(.26, 14, 10).scale(1, 1.1, 1), vx, vy + .27, dz); stone.add(new THREE.CylinderGeometry(.11, .15, .16, 12), vx, vy + .6, dz);
+    for (const [rz, rx, len] of [[.3, .15, 1.5], [-.35, -.1, 1.3], [.05, -.3, 1.7], [-.12, .32, 1.1]]) {
+      const tip = V(0, len, 0).applyEuler(new THREE.Euler(rx, 0, rz, 'YXZ'));
+      wood.add(new THREE.CylinderGeometry(.012, .018, len, 5), vx + tip.x / 2, vy + .62 + tip.y / 2, dz + tip.z / 2, rx, 0, rz);
+      for (let k = 2; k <= 6; k++) leaf.add(new THREE.SphereGeometry(.07, 6, 4).scale(1, .35, .5), vx + tip.x * k / 6 + (k % 2 ? .07 : -.07), vy + .62 + tip.y * k / 6, dz + tip.z * k / 6, 0, k, k % 2 ? .6 : -.6);
+    }
+    // The lounge chair, facing the bed: a chunky walnut frame, a cognac
+    // leather seat and back slung between the arms.
+    const cz = (C.z0 + C.z1) / 2, cw = C.z1 - C.z0;
+    for (const z of [C.z0, C.z1 - .17]) {
+      wood.box(C.x1 - .2, C.x1, U, U + 1.55, z, z + .17); wood.box(C.x0 + .25, C.x0 + .45, U, U + 1.75, z, z + .17);
+      wood.box(C.x0 + .1, C.x1 + .1, U + 1.5, U + 1.63, z - .04, z + .21); wood.box(C.x0 + .3, C.x1 - .1, U + .5, U + .64, z + .02, z + .15);
+    }
+    for (const x of [C.x0 + .3, C.x1 - .18]) wood.box(x, x + .12, U + .5, U + .64, C.z0, C.z1);
+    const seat = add(roundedBox(1.95, .4, cw - .5, .17), N.leather, (C.x0 + C.x1) / 2 + .15, U + 1.0, cz); seat.rotation.z = .14;
+    const back = add(roundedBox(.42, 1.9, cw - .5, .17), N.leather, C.x0 + .6, U + 1.95, cz); back.rotation.z = .38;
+    // (Its straps, over the arms.)
+    for (const z of [C.z0 - .05, C.z1 - .18]) for (const x of [C.x0 + .9, C.x1 - .7]) add(new THREE.BoxGeometry(.14, .05, .23), N.leather, x, U + 1.655, z + .115, this.group, false);
+    // The side table: a clover of travertine columns under a round top; a book.
+    for (let k = 0; k < 5; k++) stone.add(new THREE.CylinderGeometry(.21, .21, T.top - .12, 12), T.x + Math.cos(k * 1.2566) * .25, U + (T.top - .12) / 2, T.z + Math.sin(k * 1.2566) * .25);
+    stone.add(new THREE.CylinderGeometry(T.r + .04, T.r + .04, .12, 24), T.x, U + T.top - .06, T.z);
+    paint.add(new THREE.BoxGeometry(.5, .08, .66), T.x + .02, U + T.top + .04, T.z, 0, .3, 0);
+    paint.done(); wood.done(); brass.done(); stone.done(); leaf.done();
+  }
+
+  // The light the picture has and real-time light lacks: soft dark under
+  // everything that stands on the floor and along the walls' feet (one
+  // mesh); the sun through the window, a bright patch of panes on the floor
+  // and faint rays (day); the lamps' warm glow on the wall behind them
+  // (night).
+  buildLight(U) {
+    const g = this.group, Bd = B.bed, blob = canvasTexture(128, 128, drawBlob);
+    const pieces = [], under = (x0, x1, z0, z1, grow = .35) => {
+      const w = x1 - x0 + 2 * grow, d = z1 - z0 + 2 * grow;
+      pieces.push(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2).toNonIndexed());
+    };
+    under(Bd.x0 - .15, B.east, Bd.z0 - .25, Bd.z1 + .25, .55);
+    for (const [z0, z1] of B.tables) under(B.tableX, B.east, z0, z1, .3);
+    under(B.bench.x0, B.bench.x1, B.bench.z0, B.bench.z1, .3);
+    under(B.chair.x0, B.chair.x1, B.chair.z0, B.chair.z1, .4);
+    under(B.side.x - B.side.r, B.side.x + B.side.r, B.side.z - B.side.r, B.side.z + B.side.r, .25);
+    under(B.wardrobe.x0, B.wardrobe.x1, B.wardrobe.z0, B.south, .45);
+    under(B.dresser.x0, B.dresser.x1, B.dresser.z0, B.south, .35);
+    under(B.seat.x0, B.seat.x1, B.seat.z0, B.seat.z1, .4);
+    under(B.plant.x - .4, B.plant.x + .4, B.plant.z - .4, B.plant.z + .4, .3);
+    // (The walls' feet: long soft strips centred on each wall; the corners get both.)
+    under(B.west, B.east, B.north, B.north, .7); under(B.west, B.east, B.south, B.south, .7);
+    under(B.west, B.west, B.north, B.south, .7); under(B.east, B.east, B.north, B.south, .7);
+    const shade = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshBasicMaterial({color: '#2a1a0c', alphaMap: blob, transparent: true, opacity: .62, depthWrite: false}));
+    shade.position.y = U + .03; shade.renderOrder = 1; g.add(shade);
+    // The sun's patch: the window's panes thrown long across the seat's
+    // front and the floor, and three faint rays down to it.
+    const W = B.window;
+    this.sunMat = new THREE.MeshBasicMaterial({color: '#ffe2b0', map: canvasTexture(256, 256, drawPanes), transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false});
+    const pz0 = B.seat.z1 + .1, pz1 = pz0 + 5.2, sun = new THREE.PlaneGeometry(W.w * 1.1, pz1 - pz0).rotateX(-Math.PI / 2);
+    // (Skewed a little east, as the sun is in the afternoon.)
+    const pp = sun.attributes.position; for (let i = 0; i < pp.count; i++) pp.setX(i, pp.getX(i) + (pp.getZ(i) + (pz1 - pz0) / 2) * .35);
+    this.sun = new THREE.Mesh(sun, this.sunMat); this.sun.position.set(W.x + .9, U + .035, (pz0 + pz1) / 2); this.sun.renderOrder = 2; g.add(this.sun);
+    this.shaftMat = new THREE.MeshBasicMaterial({color: '#fff0d0', map: canvasTexture(64, 256, drawShaft), transparent: true, opacity: .09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide});
+    const rays = [];
+    for (const [x, w] of [[-1.6, 1.4], [.2, 1.8], [1.9, 1.2]]) {
+      // (Tilted down from the window into the room.)
+      const len = 7.4, r = new THREE.PlaneGeometry(w, len).rotateX(-.95);
+      rays.push(r.translate(W.x + x + .9, W.sill + W.h * .55 - len / 2 * Math.cos(.95), B.north + len / 2 * Math.sin(.95)).toNonIndexed());
+    }
+    this.shafts = new THREE.Mesh(mergeGeometries(rays), this.shaftMat); this.shafts.position.y = U; this.shafts.renderOrder = 3; g.add(this.shafts);
+    // The lamps' glow on the east wall (it hides with the wall).
+    this.glowMat = new THREE.MeshBasicMaterial({color: '#ffcf8a', map: blob, transparent: true, opacity: .12, blending: THREE.AdditiveBlending, depthWrite: false});
+    const wl = this.east[0], glows = B.tables.map(([z0, z1]) => new THREE.PlaneGeometry(2.6, 2.6).translate((z0 + z1) / 2 - wl.position.z, U + B.tableTop + 1.2 - wl.position.y, .09).toNonIndexed());
+    const glow = new THREE.Mesh(mergeGeometries(glows), this.glowMat); glow.renderOrder = 2; wl.add(glow);
+    this.glow = glow;
+    // (Light, not things: the furniture check passes through them.)
+    for (const m of [shade, this.sun, this.shafts, glow]) m.userData.decal = true;
   }
 
   // Her two places: the big bed and the window seat (perches: the app
@@ -256,7 +407,8 @@ export class Bedroom {
     const box = (x0, x1, z0, z1, y0, y1) => ({kind: 'box', x0, x1, z0, z1, y0, y1});
     return {
       perches: {
-        bigBed: {spot: at(Bd.x0 + 1.4, mz), top: U + Bd.top, base: at(Bd.x0 - .8, mz), face: -Math.PI / 2},
+        // (Up onto the bed from its south side: the bench stands at its foot.)
+        bigBed: {spot: at(Bd.x0 + 1.4, Bd.z1 - 1.45), top: U + Bd.top, base: at(Bd.x0 + 1.4, Bd.z1 + .85), face: -Math.PI / 2},
         windowSeat: {spot: at(.5, S.z1 - .45), top: U + S.top, base: at(.5, S.z1 + .9), face: Math.PI},
       },
       seatLook: V(.5, U + 4, B.north - 8),
@@ -268,7 +420,8 @@ export class Bedroom {
         box(B.west, B.east, B.north - .5, B.north + .05, U, U + B.wallH), box(B.west, d0, B.south - .05, B.south + .5, U, U + B.wallH), box(d1, B.east, B.south - .05, B.south + .5, U, U + B.wallH),
         box(Bd.x0, B.east, Bd.z0, Bd.z1, U, U + Bd.top), ...B.tables.map(([z0, z1]) => box(B.tableX, B.east, z0, z1, U, U + B.tableTop + 1.1)),
         box(B.wardrobe.x0, B.east, B.wardrobe.z0, B.south, U, U + B.wardrobe.top), box(B.dresser.x0, B.dresser.x1, B.dresser.z0, B.south, U, U + B.dresser.top),
-        box(B.west, B.chaise.x1, B.chaise.z0, B.chaise.z1, U, U + B.chaise.seat + .3), box(S.x0, S.x1, B.north, S.z1, U, U + S.top),
+        box(B.chair.x0, B.chair.x1, B.chair.z0, B.chair.z1, U, U + 1.65), box(B.chair.x0, B.chair.x0 + .9, B.chair.z0, B.chair.z1, U, U + B.chair.top), box(B.bench.x0, B.bed.x0, B.bench.z0, B.bench.z1, U, U + B.bench.top),
+        {kind: 'cyl', x: B.side.x, z: B.side.z, r: B.side.r + .05, y0: U, y1: U + B.side.top}, box(S.x0, S.x1, B.north, S.z1, U, U + S.top),
         box(d1 - .2, d1 + .05, -2.6, B.south, U, U + D.h),
         {kind: 'cyl', x: B.plant.x, z: B.plant.z, r: .55, y0: U, y1: U + .9},
       ],
@@ -355,21 +508,91 @@ export class Bedroom {
   // Just inside the doorway, on this side.
   get doorSpot() { return V(D.x, 0, FLOOR.z1 - .3); }
 
-  update(camera) {
+  update(camera, dt = 0, night = false) {
+    // Day: the sunbeam on the floor; night: the lamps' glow on the wall, the
+    // view gone dark.
+    const k = 1 - Math.exp(-3 * dt), to = (a, b) => a + (b - a) * k;
+    this.sunMat.opacity = to(this.sunMat.opacity, night ? 0 : .5);
+    this.shaftMat.opacity = to(this.shaftMat.opacity, night ? 0 : .09);
+    this.glowMat.opacity = to(this.glowMat.opacity, night ? .75 : .12);
+    const view = this.materials.view;
+    view.emissiveIntensity = to(view.emissiveIntensity, night ? .03 : .9);
+    view.color.lerp(night ? NIGHT_VIEW : DAY_VIEW, k);
+    this.sun.visible = this.sunMat.opacity > .01; this.shafts.visible = this.shaftMat.opacity > .005 && this.north[1].visible;
     // (The doors and the mirror go with their walls.)
     this.bathDoor.visible = this.east[1].visible;
     this.window.visible = this.north[1].visible;
   }
 }
 
-// An antique wool rug: a faded rose field, a blue-grey border, a centre medallion.
-function drawRug(g, w, h) {
-  drawLinen(g, w, h, {base: '#b78a7a', dark: .12, seed: 71});
-  g.strokeStyle = 'rgba(70,80,100,.65)'; g.lineWidth = w * .05; g.strokeRect(w * .06, h * .06, w * .88, h * .88);
-  g.strokeStyle = 'rgba(230,214,190,.5)'; g.lineWidth = w * .012; g.strokeRect(w * .12, h * .12, w * .76, h * .76);
-  g.fillStyle = 'rgba(70,80,100,.45)';
-  g.beginPath(); g.ellipse(w / 2, h / 2, w * .17, h * .2, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = 'rgba(230,214,190,.35)';
-  g.beginPath(); g.ellipse(w / 2, h / 2, w * .08, h * .1, 0, 0, Math.PI * 2); g.fill();
-  for (const [x, y] of [[.25, .25], [.75, .25], [.25, .75], [.75, .75]]) { g.fillStyle = 'rgba(70,80,100,.35)'; g.beginPath(); g.arc(w * x, h * y, w * .045, 0, Math.PI * 2); g.fill(); }
+// Travertine: warm cream, soft bands, small pores.
+function drawStone(g, w, h) {
+  g.fillStyle = '#e6dac4'; g.fillRect(0, 0, w, h);
+  let x = 5; const r = () => (x = (x * 16807) % 2147483647) / 2147483647;
+  for (let y = 0; y < h; y += 3) { g.fillStyle = `rgba(${r() < .5 ? '255,250,240' : '150,125,90'},${r() * .12})`; g.fillRect(0, y, w, 3); }
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(120,98,70,${.15 + r() * .25})`; g.fillRect(r() * w, r() * h, 1 + r() * 5, 1 + r() * 1.5); }
+}
+
+// The painting: a pale sea under a hazy sky, brushed plaster all over.
+function drawArt(g, w, h) {
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#e9dcc6'); sky.addColorStop(.5, '#e3d6bf'); sky.addColorStop(.62, '#b9c3c0'); sky.addColorStop(.78, '#9fb0b4'); sky.addColorStop(1, '#d8c9ad');
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  let x = 9; const r = () => (x = (x * 16807) % 2147483647) / 2147483647;
+  // (A far headland, a glow where the sun was.)
+  g.fillStyle = 'rgba(128,140,138,.55)'; g.beginPath(); g.moveTo(w * .55, h * .62); g.quadraticCurveTo(w * .8, h * .5, w, h * .56); g.lineTo(w, h * .64); g.closePath(); g.fill();
+  const glow = g.createRadialGradient(w * .3, h * .5, 0, w * .3, h * .5, w * .3); glow.addColorStop(0, 'rgba(255,240,205,.6)'); glow.addColorStop(1, 'rgba(255,240,205,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${r() < .5 ? '255,248,232' : '140,120,90'},${r() * .12})`; g.fillRect(r() * w, r() * h, 6 + r() * 30, 2 + r() * 5); }
+}
+
+// A soft dark patch, full in the middle, fading to nothing at the edges.
+function drawBlob(g, w, h) {
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const ex = Math.min(x, w - 1 - x) / (w / 2), ey = Math.min(y, h - 1 - y) / (h / 2), v = Math.min(1, ex / .7) * Math.min(1, ey / .7);
+    const a = v * v * (3 - 2 * v) * 255, i = (y * w + x) * 4; d[i] = d[i + 1] = d[i + 2] = a; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+}
+// The window's panes as the sun throws them: soft bright squares, the bars' shadows between.
+function drawPanes(g, w, h) {
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.filter = 'blur(5px)';
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+    const a = .55 + .45 * (1 - j * .5); g.fillStyle = `rgba(255,255,255,${a})`;
+    g.fillRect(w * (.03 + i * .245), h * (.06 + j * .47), w * .2, h * .4);
+  }
+  g.filter = 'none';
+  const fade = g.createLinearGradient(0, 0, 0, h); fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(.7, 'rgba(0,0,0,.2)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
+  g.fillStyle = fade; g.fillRect(0, 0, w, h);
+}
+// A ray: brightest in the middle, fading at the sides and both ends.
+function drawShaft(g, w, h) {
+  const across = g.createLinearGradient(0, 0, w, 0); across.addColorStop(0, '#000'); across.addColorStop(.5, '#fff'); across.addColorStop(1, '#000');
+  g.fillStyle = across; g.fillRect(0, 0, w, h);
+  const along = g.createLinearGradient(0, 0, 0, h); along.addColorStop(0, 'rgba(0,0,0,1)'); along.addColorStop(.25, 'rgba(0,0,0,0)'); along.addColorStop(.75, 'rgba(0,0,0,0)'); along.addColorStop(1, 'rgba(0,0,0,1)');
+  g.fillStyle = along; g.fillRect(0, 0, w, h);
+}
+// Out of the window: a hazy sky, the sea, a green headland, an olive tree
+// leaning in on the left, the terrace's grasses and pots at the bottom.
+function drawView(g, w, h) {
+  let x = 3; const r = () => (x = (x * 16807) % 2147483647) / 2147483647;
+  const sky = g.createLinearGradient(0, 0, 0, h * .55); sky.addColorStop(0, '#bcd3de'); sky.addColorStop(1, '#eef0e6');
+  g.fillStyle = sky; g.fillRect(0, 0, w, h * .56);
+  const sea = g.createLinearGradient(0, h * .52, 0, h * .7); sea.addColorStop(0, '#8fb2bf'); sea.addColorStop(1, '#6f97a6');
+  g.fillStyle = sea; g.fillRect(0, h * .52, w, h * .2);
+  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(r() * w, h * (.54 + r() * .15), 8 + r() * 30, 1); }
+  // (The headland, hazy with distance.)
+  g.fillStyle = '#7f9a7a'; g.beginPath(); g.moveTo(w * .45, h * .53); g.quadraticCurveTo(w * .72, h * .38, w, h * .42); g.lineTo(w, h * .55); g.lineTo(w * .45, h * .55); g.fill();
+  g.fillStyle = 'rgba(238,240,230,.35)'; g.fillRect(w * .45, h * .38, w * .55, h * .17);
+  // (The terrace: warm stone, grasses, two pots.)
+  g.fillStyle = '#d9c7a8'; g.fillRect(0, h * .72, w, h * .28);
+  for (let i = 0; i < 260; i++) { const gx = r() * w, gy = h * (.62 + r() * .2); g.strokeStyle = `rgba(${120 + r() * 60},${130 + r() * 40},${80 + r() * 30},.7)`; g.lineWidth = 1.5; g.beginPath(); g.moveTo(gx, h * .8); g.quadraticCurveTo(gx + (r() - .5) * 20, gy + 10, gx + (r() - .5) * 30, gy); g.stroke(); }
+  for (const [px, s] of [[.62, 1], [.8, .8]]) { g.fillStyle = '#b89a76'; g.beginPath(); g.moveTo(w * (px - .06 * s), h * .78); g.lineTo(w * (px + .06 * s), h * .78); g.lineTo(w * (px + .045 * s), h * .92); g.lineTo(w * (px - .045 * s), h * .92); g.fill(); }
+  // (The olive: a twisting trunk from the left, a soft grey-green crown.)
+  g.strokeStyle = '#5a4a3a'; g.lineWidth = 14; g.beginPath(); g.moveTo(w * .08, h); g.bezierCurveTo(w * .14, h * .7, w * .05, h * .45, w * .2, h * .25); g.stroke();
+  g.lineWidth = 7; g.beginPath(); g.moveTo(w * .12, h * .55); g.quadraticCurveTo(w * .3, h * .4, w * .38, h * .2); g.stroke();
+  for (let i = 0; i < 1600; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()); const cx = i % 2 ? .22 : .34, cy = i % 2 ? .18 : .14;
+    g.fillStyle = `rgba(${95 + r() * 40},${115 + r() * 35},${75 + r() * 25},.8)`; g.beginPath(); g.ellipse(w * (cx + Math.cos(a) * d * .2), h * (cy + Math.sin(a) * d * .14), 7, 3, r() * 3, 0, Math.PI * 2); g.fill(); }
 }
