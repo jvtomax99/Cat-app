@@ -1,39 +1,37 @@
-# Handoff (2026-12-04): baked bedroom, session 1 done; next, session 2
+# Handoff (2026-12-04): baked bedroom, session 2 done; next, session 3
 
 ## Goal and exact next step
 Merlin wants the bedroom to look like `docs/house/reference-bedroom.jpg`
-(plan: `docs/bedroom-baked-plan.md`). Session 1 done; Lettuce liked the
-stills. Merlin picked (2026-12-04): **bed built in Blender, chair from
-Meshy** (done: `7a0eebb`). **Next: session 2, put the baked room in the
-app** (plan's "In the app" section), then preview, his phone check, "Go live".
+(plan: `docs/bedroom-baked-plan.md`). Session 2 is done and on the preview
+(`5a5087a`). **Next: session 3:** a separate reviewer subagent on the diff
+since `150157c`, fix what it finds, Merlin's phone check (looks, smoothness,
+download time), then "Go live" only on his word.
 
-## Done (session 1)
-- `3757b1a` floor plan `B` moved to `dist/bedroom-plan.js` (bedroom.js
-  re-exports it; bathroom.js unchanged). `bedroom.mjs` 11 of 11, `npm run
-  check` passes. `tools/blender/plan-json.mjs` writes it as JSON.
-- `40d13fa` `tools/blender/bedroom.py`: builds the room, cloth-draped duvet
-  and throw, Runway painting and window view (`models/bedroom/src/`, 12
-  credits, CREDITS.md), bakes day and night into one shared 2048 lightmap
-  each (denoised), renders stills. How it works and gotchas: ARCHITECTURE.md
-  "Blender bedroom". Full run about 40 minutes on this 4-core box.
-- SPEC.md: the baked bedroom's Done when.
-- Proof: `qa-out/bedroom-blender/compare.jpg` (reference, day, night) and
-  `phone-compare.jpg` (full render vs colour-times-lightmap, what the phone
-  will show: they match). qa-out is not committed; rerun to get them.
+## Done (session 2)
+- `tools/blender/bedroom.py`: Meshy chair decimated to 8k triangles; metal
+  baked as matte (brass came out black); duvet and throw tucked in (they
+  hung half a metre into her walkway and over the bench); low-poly leaves.
+- `tools/blender/export.py`: GLB joined by material (39 meshes, 67k
+  triangles), walls by name, lightmaps to webp. Steps: ARCHITECTURE.md
+  "Blender bedroom".
+- `dist/bedroom.js` `loadBaked`/`useBaked`: loads it the first time she's
+  upstairs, day/night lightmap mix, walls hang on the old panels so hiding
+  works; code-built room stays until it arrives, if it fails, or with
+  `?bakedroom=0`.
+- Checks (final bake): `bedroom.mjs` 11 of 11 (seeds 4, 5); House view
+  upstairs 137 draw calls (was 152); download +1.19 MB (limit 3);
+  `npm run check` passes; clipping bedroom: bed and tail clean, body only
+  the window seat (-13 cm; the old room -25 cm there, so not new).
+  Stills: `node tools/qa/bedroom-baked.mjs` (beside Blender's phone-*.png),
+  `bedroom-look.mjs` (`NIGHT=1`).
 
 ## Left
-- Small looks left: no fringe on the throw, bench not arched like the
-  picture's, the duvet a bit stiff.
-- Session 2 per plan: GLB export (gltfpack, meshopt), lightmaps to webp,
-  three.js loader with day/night mix, walls by name into `H.walls`.
-- Setup script line for Merlin (cloud installs vanish): `pip install bpy`.
-
-## Bed and chair (decided)
-Bed: Blender (`slab` headboard with rounded top, `pillow` shapes, cloth
-duvet). Chair: Meshy (`models/bedroom/src/chair.glb`, 7 MB source: shrink
-it for the GLB, e.g. decimate to about 8k triangles; 30 credits, 92 left).
-Paid models were set aside: this repo is public (assets.md rule 9).
+- Window seat: her head goes into the window wall when she loafs (old).
+- Small looks: brass is matte (no shine), throw has no fringe, bench not
+  arched, the app's painted window view (not the Runway one Blender used).
+- Setup script line for Merlin (cloud installs vanish):
+  `pip install bpy && npm i -g @gltf-transform/cli`.
 
 ## Files to look at first
-`tools/blender/bedroom.py`, `docs/bedroom-baked-plan.md`,
-`dist/bedroom-plan.js`, `dist/bedroom.js`, `dist/real-cat.js:317`.
+`dist/bedroom.js` (`LOOK`, `loadBaked`, `useBaked`, `update`),
+`tools/blender/export.py`, `tools/qa/bedroom-baked.mjs`.
