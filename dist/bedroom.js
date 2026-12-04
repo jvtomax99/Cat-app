@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {canvasTexture, roundedBox} from './room.js';
+import {B} from './bedroom-plan.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Photo textures (Poly Haven, CC0; recoloured to the reference picture:
@@ -40,28 +41,9 @@ function fabric(name, repeat, {color = '#ffffff', roughness = 1, bump = .6, norm
 function worldUV(geo, w, h, tile) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / tile, uv.getY(i) * h / tile); return geo; }
 const rand = (a, b) => a + Math.random() * (b - a);
 
-// The plan (hall frame).
-export const B = {
-  west: -7, east: 7, south: -.45, north: -16.45, wallH: 9.5,
-  // The door from the landing (the hall's `bedDoor`), its leaf standing
-  // open into the room; the bathroom's door, over the study's doorway.
-  door: {x: -4.6, w: 2.2, h: 5.0},
-  bathDoor: {z: -5.45, w: 2.2, h: 5.0},
-  window: {x: .5, w: 6.0, sill: 1.9, h: 5.6},
-  bed: {x0: 2.45, x1: 6.95, z0: -13.15, z1: -8.15, top: 1.72},
-  tables: [[-14.15, -13.35], [-7.95, -7.15]], tableX: 6.0, tableTop: 1.65,
-  seat: {x0: -2.95, x1: 3.95, z0: -16.45, z1: -15.45, top: 1.6},
-  wardrobe: {x0: 1.85, x1: 6.95, z0: -1.55, z1: -.45, top: 7.6},
-  // (On the landing's wall, between the door and the wardrobe: from the
-  // Room view, by the west wall, it would stand in front of everything.)
-  dresser: {x0: -2.6, x1: .6, z0: -1.35, z1: -.45, top: 2.9},
-  bench: {x0: 1.15, x1: 2.2, z0: -12.5, z1: -8.8, top: 1.22},
-  // (The lounge chair faces the bed; the side table by its arm.)
-  chair: {x0: -6.7, x1: -4.3, z0: -14.0, z1: -11.6, top: 2.8},
-  side: {x: -5.2, z: -10.5, r: .5, top: 1.15},
-  rug: {x0: -5.0, x1: 5.6, z0: -14.6, z1: -6.7},
-  plant: {x: -6.2, z: -15.6},
-};
+// The plan (hall frame): in bedroom-plan.js, shared with the Blender build
+// (tools/blender/bedroom.py).
+export {B};
 const D = B.door, d0 = D.x - D.w / 2, d1 = D.x + D.w / 2;
 // Where she may walk: her centre .65 from the walls; the lane through the
 // doorway; what stands on the floor, kept clear (each with its own margin).
