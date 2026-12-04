@@ -139,6 +139,8 @@ const tick = () => page.evaluate(() => {
 const shotOf = {};
 for (const room of ROOMS) {
   await page.evaluate(r => kitten.goTo(r === 'study' ? 'room' : r), room);
+  // (The bedroom's baked room: checked once it has come in.)
+  if (room === 'bedroom') { await step(2); console.log('baked bedroom', await page.evaluate(() => kitten.hall.bedroom.bakedReady ?? 'off')); }
   const perches = PERCH ? [PERCH] : await page.evaluate(() => Object.keys(kitten.PERCHES || {}));
   let pi = 0;
   await page.evaluate(only => { __clip.only = only; }, !!PERCH);

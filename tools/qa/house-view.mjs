@@ -87,6 +87,8 @@ await press('house'); await step(20);
 check('the floor buttons show in the House view', await floorsShown());
 const floor = async f => {
   await page.evaluate(f => document.querySelector(`[data-floor="${f}"]`).click(), f); await step(40);
+  // (Upstairs: the baked bedroom, once it has come in.)
+  if (f === 'up' && await page.evaluate(() => kitten.hall.bedroom.bakedReady)) await step(10);
   return page.evaluate(() => {
     const k = kitten, sh = k.shell.group.children, vis = n => sh.find(m => m.name === n)?.visible;
     return {floor: k.view.floor, calls: k.renderer.info.render.calls, layers: k.camera.layers.mask, study: k.room.group.visible, kitchen: k.kitchen.group.visible, bedroom: k.hall.bedroom.group.visible, bathroom: k.hall.bathroom.group.visible,

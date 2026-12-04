@@ -3925,7 +3925,8 @@ function houseInside() {
   // (She's drawn where she is, on the floor shown; on the other, not.)
   cat.root.visible = herFloor() === view.floor;
   // Zoomed out, the small things are left out; close up, all of them.
-  const key = view.floor + (view.dist < HOUSE_CLOSE);
+  // (And again once the baked bedroom has come in: its small things too.)
+  const key = view.floor + (view.dist < HOUSE_CLOSE) + !!hall.bedroom?.baked;
   if (inside.key !== key) {
     inside.key = key;
     const all = view.dist < HOUSE_CLOSE;

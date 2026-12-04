@@ -154,8 +154,8 @@ def cyl(name, key, x, y, z, r, h, r2=None, verts=32, cap=True, bake=True, rx=0, 
     o = mesh_from(bm, name); o.location = P(x, y, z); o.rotation_euler = (rx, 0, rz)
     link(o, key, bake); smooth(o); return o
 
-def sphere(name, key, x, y, z, r, sy=1., bake=True):
-    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=r)
+def sphere(name, key, x, y, z, r, sy=1., bake=True, segs=32):
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=segs // 2, radius=r)
     o = mesh_from(bm, name); o.location = P(x, y, z); o.scale = (1, 1, sy)
     link(o, key, bake); smooth(o); apply_scale(o); return o
 
@@ -299,8 +299,10 @@ def drape(name, key, x0, x1, z0, z1, y, colliders, frames, res=.12, thick=.04, p
 FR = 25 if FAST else 45
 frame = [o for o, k, _ in OBJS if o.name.startswith(('bed-frame', 'mattress', 'pillow'))]
 # (The duvet over the foot two thirds, hanging down the sides and the foot.)
-duvet = drape('duvet', 'duvet', Bd['x0'] - .9, Bd['x0'] + 3.0, bz0 - .9, bz1 + .9, 1.75, frame, FR)
-throw = drape('throw', 'throw', Bd['x0'] + .2, Bd['x0'] + 1.6, bz0 - 1.0, bz1 + 1.0, 2.0, frame + [duvet], FR, res=.1, thick=.03)
+# (It hangs about half a metre: down the frame's sides, not out over her
+# floor or the bench; the plan keeps her .65 from the bed.)
+duvet = drape('duvet', 'duvet', Bd['x0'] - .15, Bd['x0'] + 3.0, bz0 - .55, bz1 + .55, 1.75, frame, FR)
+throw = drape('throw', 'throw', Bd['x0'] + .2, Bd['x0'] + 1.6, bz0 - .6, bz1 + .6, 2.0, frame + [duvet], FR, res=.1, thick=.03)
 for c in frame + [duvet]:
     for m in [m for m in c.modifiers if m.type == 'COLLISION']: c.modifiers.remove(m)
 
@@ -356,7 +358,7 @@ for i in range(4):
     for y0, y1 in ((.6, 3.5), (3.9, 7.2)):
         box('armoire-panel', 'walnut', x0, x1, y0, y1, Wd['z0'] - .03, Wd['z0'] + .02, bevel=.02)
         box('armoire-field', 'walnut', x0 + .14, x1 - .14, y0 + .14, y1 - .14, Wd['z0'] - .07, Wd['z0'] - .03, bevel=.04, segs=2)
-    sphere('knob', 'brass', x0 + .02 if i % 2 else x1 - .02, 3.7, Wd['z0'] - .08, .06)
+    sphere('knob', 'brass', x0 + .02 if i % 2 else x1 - .02, 3.7, Wd['z0'] - .08, .06, segs=12)
 
 # The dresser: four drawers with brass pulls; its mirror on the wall; on
 # top a tray, books, a stone vase of olive twigs.
@@ -381,7 +383,7 @@ for rz, rx, ln in ((.3, .15, 1.5), (-.35, -.1, 1.3), (.05, -.3, 1.7), (-.12, .32
     o.rotation_euler = (rx, rz, 0)
     for k in range(6):
         f = .35 + k * .11; c = P(vx + tip.x * f, vy + .62 + tip.z * f, dmz - tip.y * f)
-        lf = sphere('olive-leaf', 'leaf', 0, 0, 0, .06, bake=False); lf.location = c + Vector(((k % 2 - .5) * .08, 0, 0)); lf.scale = (1, .35, 1.6)
+        lf = sphere('olive-leaf', 'leaf', 0, 0, 0, .06, bake=False, segs=6); lf.location = c + Vector(((k % 2 - .5) * .08, 0, 0)); lf.scale = (1, .35, 1.6)
 
 # The leather lounge chair (facing the bed) and the stone side table. A
 # stand-in built here: a walnut frame and tufted cognac cushions. (The bed
@@ -415,6 +417,8 @@ if os.path.exists(CHAIR):
         for c in list(o.users_collection): c.objects.unlink(o)
         col.objects.link(o)
         o.rotation_euler.z += pi / 2  # (its front, glTF +z, turned to face east)
+        # (Shrunk for a phone: 20k triangles to about 8k.)
+        d = o.modifiers.new('decimate', 'DECIMATE'); d.ratio = .4
     bpy.context.view_layer.update()
     pts = [o.matrix_world @ Vector(c) for o in parts for c in o.bound_box]
     lo = Vector([min(p[i] for p in pts) for i in range(3)]); hi = Vector([max(p[i] for p in pts) for i in range(3)])
@@ -446,7 +450,7 @@ cyl('fig-trunk', 'walnut', pl['x'], 2.0, pl['z'], .04, 2.4, verts=6, bake=False)
 import random; random.seed(4)
 for k in range(70):
     a, h = random.uniform(0, 2 * pi), random.uniform(2.2, 4.6); r = random.uniform(.1, .75) * (1 - abs(h - 3.4) / 2.2)
-    lf = sphere('fig-leaf', 'leaf', pl['x'] + cos(a) * r, h, pl['z'] + sin(a) * r, .16, bake=False)
+    lf = sphere('fig-leaf', 'leaf', pl['x'] + cos(a) * r, h, pl['z'] + sin(a) * r, .16, bake=False, segs=8)
     lf.scale = (1, .25, .7); lf.rotation_euler = (random.uniform(-1, 1), random.uniform(-1, 1), a)
 
 # ---------------------------------------------------------------- UVs
@@ -619,6 +623,14 @@ if 'bake' in ARGS:
     for o, k, b in OBJS:
         if k == 'ceiling': OBJS[OBJS.index((o, k, b))] = (o, k, False)
     lightmap_uvs()
+    # (Metal takes no diffuse light, so a light-only bake would leave the
+    # brass black: everything is baked as if matte; the app gives the shine.)
+    for o in bake_set():
+        for m in o.data.materials:
+            bs = m.node_tree.nodes.get('Principled BSDF')
+            if not bs: continue
+            for l in list(bs.inputs['Metallic'].links): m.node_tree.links.remove(l)
+            bs.inputs['Metallic'].default_value = 0
     size = 512 if FAST else int(os.environ.get('LIGHTMAP', 2048))
     cy.samples = 32 if FAST else int(os.environ.get('BAKE_SAMPLES', 96))
     maps = []
