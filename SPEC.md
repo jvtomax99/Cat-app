@@ -261,6 +261,16 @@ phone check. Done when: each room, in its Room view on a phone, has the
 picture's main pieces and colours, runs as smoothly as before, and she still
 does everything she did there. Her window seat stays (not in the picture).
 
+The baked bedroom (Merlin approved 2026-12-04, `docs/bedroom-baked-plan.md`):
+the bedroom rebuilt in Blender with its light worked out ahead, day and
+night, loaded as one model. Done when: on Merlin's phone the bedroom's Room
+view, by day and by night, has the reference picture's soft light and
+rounded furniture; she still does everything she does there
+(`tools/qa/bedroom.mjs` 11 of 11, `clipping.mjs` bedroom clean); it draws no
+more than today (upstairs about 152 draw calls); it adds at most 3 MB to the
+download; it's as smooth as today on his phone. Not in it: the other rooms,
+moving furniture, Mochi casting sharp shadows on the room, the duvet lump.
+
 ## Not in v1 (draft, Merlin to confirm)
 - Picking her up or carrying her, dragging food or the brush to her (plan
   B of phase 14; "Later" unless Merlin approves).
