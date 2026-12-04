@@ -92,7 +92,7 @@ const LOOK = {
   art: ['bedroom-painting'], pot: [null, '#b9a993'], leaf: [null, '#5d6b45'],
 };
 // (How bright the baked light shows; ACES then tones it as the rest.)
-const BAKE_EXPOSURE = {day: 1.15, night: 1.1};
+const BAKE_EXPOSURE = {day: 1.15, night: 1.35};
 const bakedWanted = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('bakedroom') !== '0';
 
 const NIGHT_VIEW = new THREE.Color('#1c2433'), DAY_VIEW = new THREE.Color('#ffffff');
@@ -417,7 +417,7 @@ export class Bedroom {
         box(B.west - .5, B.west + .05, B.north, B.south, U, U + B.wallH),
         box(B.east - .05, B.east + .5, B.north, B.bathDoor.z - B.bathDoor.w / 2, U, U + B.wallH), box(B.east - .05, B.east + .5, B.bathDoor.z + B.bathDoor.w / 2, B.south, U, U + B.wallH),
         box(B.west, B.east, B.north - .5, B.north + .05, U, U + B.wallH), box(B.west, d0, B.south - .05, B.south + .5, U, U + B.wallH), box(d1, B.east, B.south - .05, B.south + .5, U, U + B.wallH),
-        box(Bd.x0 - .14, B.east, Bd.z0 - .14, Bd.z1 + .14, U, U + Bd.top), // (the frame stands .12 out) ...B.tables.map(([z0, z1]) => box(B.tableX, B.east, z0, z1, U, U + B.tableTop + 1.1)),
+        box(Bd.x0 - .14, B.east, Bd.z0 - .35, Bd.z1 + .35, U, U + Bd.top), // (the frame stands .12 out, the throw's hem .3) ...B.tables.map(([z0, z1]) => box(B.tableX, B.east, z0, z1, U, U + B.tableTop + 1.1)),
         box(B.wardrobe.x0, B.east, B.wardrobe.z0, B.south, U, U + B.wardrobe.top), box(B.dresser.x0, B.dresser.x1, B.dresser.z0, B.south, U, U + B.dresser.top),
         box(B.chair.x0, B.chair.x1, B.chair.z0, B.chair.z1, U, U + 1.65), box(B.chair.x0, B.chair.x0 + .9, B.chair.z0, B.chair.z1, U, U + B.chair.top), box(B.bench.x0, B.bed.x0, B.bench.z0, B.bench.z1, U, U + B.bench.top),
         {kind: 'cyl', x: B.side.x, z: B.side.z, r: B.side.r + .05, y0: U, y1: U + B.side.top}, box(S.x0, S.x1, B.north, S.z1, U, U + S.top),
