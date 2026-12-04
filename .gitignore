@@ -9,3 +9,4 @@ models/bedroom/*.blend
 models/bedroom/*.blend1
 models/bedroom/*.exr
 models/bedroom/plan.json
+.playwright-mcp/
