@@ -1,11 +1,11 @@
-# Handoff (2026-12-04): baked bedroom, session 1 done; waiting on Merlin
+# Handoff (2026-12-04): baked bedroom, session 1 done; next, session 2
 
 ## Goal and exact next step
 Merlin wants the bedroom to look like `docs/house/reference-bedroom.jpg`
-(plan: `docs/bedroom-baked-plan.md`). Session 1 (Blender build + bake +
-stills) is done. **Next: Merlin looks at the stills and picks the bed and
-chair route; then a short polish pass on the furniture, then session 2 (load
-it in the app).** Show the stills to Lettuce before session 2 (plan's risk).
+(plan: `docs/bedroom-baked-plan.md`). Session 1 done; Lettuce liked the
+stills. Merlin picked (2026-12-04): **bed built in Blender, chair from
+Meshy** (done: `7a0eebb`). **Next: session 2, put the baked room in the
+app** (plan's "In the app" section), then preview, his phone check, "Go live".
 
 ## Done (session 1)
 - `3757b1a` floor plan `B` moved to `dist/bedroom-plan.js` (bedroom.js
@@ -22,26 +22,17 @@ it in the app).** Show the stills to Lettuce before session 2 (plan's risk).
   will show: they match). qa-out is not committed; rerun to get them.
 
 ## Left
-- Furniture is the gap, not light: bed and chair are stand-ins, the
-  headboard is a box, pillows plain, no fringe on the throw, bench not
-  arched. Bed and chair route waits on Merlin (options below).
-- The bath doorway renders pure black (dark stand-in behind it); give it
-  the bathroom's colour or a dim lit plane.
+- Small looks left: no fringe on the throw, bench not arched like the
+  picture's, the duvet a bit stiff.
 - Session 2 per plan: GLB export (gltfpack, meshopt), lightmaps to webp,
   three.js loader with day/night mix, walls by name into `H.walls`.
 - Setup script line for Merlin (cloud installs vanish): `pip install bpy`.
 
-## Bed and chair options (researched 2026-12-04, pages checked)
-- Bed: keep it built in Blender (free; recommended: the platform and
-  headboard are simple shapes, the cloth duvet already works). Paid:
-  CGTrader "Boucle Upholstered Platform Bed" $5.60, ~680k polys, Royalty
-  Free. Free: Sketchfab "Modern bed" (ArchVibe 3D), CC-BY, 342k.
-- Chair: Meshy (allowed for soft pieces, assets.md; recommended), Poly Haven
-  "Mid Century Lounge Chair" (CC0, 6k tris, swivel recliner: looser fit),
-  CGTrader "Lounge Chair Moveis Pailar" $3.50 (184k, real maker's name),
-  CGTrader "Toto Lounge Chair" $3 (glTF, unverified sling).
-- Paid models: rule 9 says paid files only in private repos; this repo is
-  public and the served GLB would hold the mesh. Ask Merlin before buying.
+## Bed and chair (decided)
+Bed: Blender (`slab` headboard with rounded top, `pillow` shapes, cloth
+duvet). Chair: Meshy (`models/bedroom/src/chair.glb`, 7 MB source: shrink
+it for the GLB, e.g. decimate to about 8k triangles; 30 credits, 92 left).
+Paid models were set aside: this repo is public (assets.md rule 9).
 
 ## Files to look at first
 `tools/blender/bedroom.py`, `docs/bedroom-baked-plan.md`,
