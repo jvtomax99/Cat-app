@@ -11,3 +11,10 @@ models/bedroom/*.exr
 models/bedroom/plan.json
 models/bedroom/bedroom-raw.glb
 .playwright-mcp/
+__pycache__/
+# Blender bathroom outputs (rebuilt by tools/blender/bathroom.py)
+models/bathroom/*.blend
+models/bathroom/*.blend1
+models/bathroom/*.exr
+models/bathroom/plan.json
+models/bathroom/bathroom-raw.glb

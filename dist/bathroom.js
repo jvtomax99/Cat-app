@@ -16,29 +16,14 @@
 import * as THREE from 'three';
 import {canvasTexture, drawLinen, roundedBox} from './room.js';
 import {B as BED} from './bedroom.js';
+import {A} from './bathroom-plan.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rand = (a, b) => a + Math.random() * (b - a);
 
-// The plan (hall frame).
-export const A = {
-  west: 7.45, east: 16.2, south: -.45, north: -9.95, wallH: 9.5,
-  // The doorway from the bedroom (in line with its door, over the study's
-  // own doorway); its leaf stands open into this room, against the south jamb.
-  door: {z: BED.bathDoor.z, w: BED.bathDoor.w, h: BED.bathDoor.h},
-  window: {x: 14.1, w: 3.0, sill: 3.4, h: 3.6},
-  tub: {x0: 12.0, x1: 16.2, z0: -9.95, z1: -8.05, top: 1.45},
-  vanity: {x0: 7.75, x1: 11.15, z0: -9.95, z1: -8.55, top: 2.15},
-  basin: {x: 10.2, z: -9.2, r: .5, h: .34},
-  // The tall tap: from the back of the counter up and over, its spout over
-  // the basin's near side (where the water falls).
-  tap: {x: 9.88, z0: -9.78, z1: -9.2, h: 1.45},
-  toilet: {x0: 14.55, x1: 16.2, z0: -4.2, z1: -2.9, seat: 1.05},
-  roll: {x: 15.93, y: .95, z: -1.6, r: .14},
-  mat: {x0: 12.9, x1: 15.3, z0: -7.3, z1: -5.9},
-  rail: {z0: -7.6, z1: -5.7, y: 3.2},
-  plant: {x: 11.58, z: -9.5},
-};
+// The plan (hall frame): bathroom-plan.js, shared with the Blender build.
+export {A};
+
 const D = A.door, dz0 = D.z - D.w / 2, dz1 = D.z + D.w / 2;
 // The open leaf: hinged at the south jamb, folded right back flat against
 // the west wall (standing out in the room it hid the sink from the Room view).
