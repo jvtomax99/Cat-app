@@ -1,4 +1,4 @@
-# Handoff (2026-12-05): baked bathroom live (build 587)
+# Handoff (2026-12-05): baked bathroom live (build 590)
 
 ## Goal and exact next step
 The bathroom built in Blender with baked light (`docs/bathroom-baked-plan.md`)
