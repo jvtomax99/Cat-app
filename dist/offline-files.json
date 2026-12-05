@@ -6,6 +6,7 @@
   "manifest.webmanifest",
   "app.js",
   "away.js",
+  "baked-room.js",
   "bathroom.js",
   "bedroom-plan.js",
   "bedroom.js",

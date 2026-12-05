@@ -18,8 +18,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {canvasTexture, roundedBox} from './room.js';
 import {B} from './bedroom-plan.js';
-import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {MeshoptDecoder} from './vendor/meshopt_decoder.module.js';
+import {bakedWanted, fetchBaked, useBaked, stepBake} from './baked-room.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Photo textures (Poly Haven, CC0; recoloured to the reference picture:
@@ -93,7 +92,6 @@ const LOOK = {
 };
 // (How bright the baked light shows; ACES then tones it as the rest.)
 const BAKE_EXPOSURE = {day: 1.15, night: 1.35};
-const bakedWanted = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('bakedroom') !== '0';
 
 const NIGHT_VIEW = new THREE.Color('#1c2433'), DAY_VIEW = new THREE.Color('#ffffff');
 
@@ -512,49 +510,15 @@ export class Bedroom {
   loadBaked() {
     if (this.bakeAsked || !bakedWanted()) return;
     this.bakeAsked = true;
-    // (Everything fetched first, pictures too, then swapped in at once: no
-    // black room while a picture is still on its way.)
-    const pics = {}, tex = name => pics[name] ??= loader.loadAsync(`assets/textures/${name}.webp`).then(t => {
-      t.colorSpace = THREE.SRGBColorSpace; t.flipY = false;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-      return t;
-    });
-    const glb = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('assets/models/bedroom.glb');
-    const want = ['bedroom-light-day', 'bedroom-light-night', ...new Set(Object.values(LOOK).map(l => l[0]).filter(Boolean))];
     // (`bakedReady`: true once it's in, false if it failed; for the tests.)
-    this.bakedReady = Promise.all([glb, ...want.map(tex)]).then(async ([gltf]) => {
-      const got = {}; for (const n of want) got[n] = await pics[n];
-      this.useBaked(gltf, n => got[n]);
+    this.bakedReady = fetchBaked('bedroom', LOOK).then(({gltf, tex}) => {
+      this.useBaked(gltf, tex);
       return true;
     }).catch(e => { console.warn('baked bedroom', e); return false; });
   }
 
   useBaked(gltf, tex) {
-    const H = this.hall, M = H.materials, N = this.materials, g = this.group, root = gltf.scene;
-    const [sd, sn] = root.userData.lightScale || [1, 1];
-    const day = tex('bedroom-light-day'), night = tex('bedroom-light-night');
-    for (const t of [day, night]) { t.channel = 1; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 1; }
-    const bake = this.bake = {night: {value: 0}, nightMap: {value: night}, scale: {value: new THREE.Vector2(sd, sn)}, exposure: {value: BAKE_EXPOSURE.day}};
-    // A plain material, its colour times the baked light (mixed day to night).
-    const baked = (map, color) => {
-      const m = new THREE.MeshBasicMaterial({map, color: color || '#ffffff', lightMap: day});
-      m.onBeforeCompile = sh => {
-        Object.assign(sh.uniforms, {bakeNight: bake.night, nightMap: bake.nightMap, bakeScale: bake.scale, bakeExposure: bake.exposure});
-        sh.fragmentShader = 'uniform sampler2D nightMap;\nuniform vec2 bakeScale;\nuniform float bakeNight, bakeExposure;\n' + sh.fragmentShader.replace(
-          /vec4 lightMapTexel = texture2D\( lightMap, vLightMapUv \);\s*reflectedLight\.indirectDiffuse \+= [^;]*;/,
-          'reflectedLight.indirectDiffuse += mix(texture2D(lightMap, vLightMapUv).rgb * bakeScale.x, texture2D(nightMap, vLightMapUv).rgb * bakeScale.y, bakeNight) * bakeExposure;');
-      };
-      m.customProgramCacheKey = () => 'bedroom-baked';
-      return m;
-    };
-    const mats = {};
-    const made = (mesh) => {
-      const name = mesh.material.name, lit = !mesh.geometry.attributes.uv1 || name === 'shade';
-      if (lit) return {leaf: M.leaf, walnut: N.walnut, mirror: M.mirror, shade: M.shade}[name] ?? new THREE.MeshStandardMaterial({color: mesh.material.color, roughness: .6});
-      if (name === 'chair') return mats.chair ??= baked(mesh.material.map, null);
-      const [pic, tint] = LOOK[name] || [null, '#cccccc'];
-      return mats[name] ??= baked(pic && tex(pic), tint);
-    };
+    const M = this.hall.materials, N = this.materials, g = this.group;
     // Out with the code-built room, but its wall panels (invisible now: each
     // carries its baked wall, so the hiding works as before) and the window's view.
     const panels = [...this.south, ...this.north, this.west, ...this.east];
@@ -564,19 +528,14 @@ export class Bedroom {
     // (The baked bars stand in the wall's thickness: the view goes behind them, at the wall's outer face.)
     for (const c of this.window.children) c.position.z = -.28;
     N.wall.visible = false;
-    root.position.y = this.up; g.add(root); g.updateMatrixWorld(true);
     const byName = {'wall-west': this.west};
     this.south.forEach((p, i) => byName['wall-south-' + i] = p); this.north.forEach((p, i) => byName['wall-north-' + i] = p); this.east.forEach((p, i) => byName['wall-east-' + i] = p);
-    const hangs = {north: this.north[1], east: this.east[0], south: this.south[1]};
-    const meshes = []; root.traverse(o => { if (o.isMesh) meshes.push(o); });
-    for (const m of meshes) {
-      m.material = made(m); m.castShadow = false; m.receiveShadow = !!m.material.isMeshStandardMaterial;
-      const [kind] = m.name.split('_'), on = byName[m.name] || hangs[kind];
-      if (on) on.attach(m);
-      // (Knobs, twigs, books: left out of the House view from afar.)
-      if (kind === 'small') m.userData.houseR = 0;
-    }
-    this.baked = root;
+    this.bake = useBaked({
+      name: 'bedroom', gltf, tex, looks: LOOK, exposure: BAKE_EXPOSURE, parent: g, up: this.up,
+      lit: {leaf: M.leaf, walnut: N.walnut, mirror: M.mirror, shade: M.shade}, alwaysLit: ['shade'], own: ['chair'],
+      byName, hangs: {north: this.north[1], east: this.east[0], south: this.south[1]},
+    });
+    this.baked = gltf.scene;
     this.sun.visible = false;
   }
 
@@ -584,9 +543,7 @@ export class Bedroom {
     if (!this.bakeAsked) this.loadBaked();
     if (this.bake) {
       // (Day to night over about a second, as the rest of the house.)
-      const k = 1 - Math.exp(-3 * dt), b = this.bake;
-      b.night.value += ((night ? 1 : 0) - b.night.value) * k;
-      b.exposure.value = BAKE_EXPOSURE.day + (BAKE_EXPOSURE.night - BAKE_EXPOSURE.day) * b.night.value;
+      const k = stepBake(this.bake, night, dt);
       this.shaftMat.opacity += ((night ? 0 : .09) - this.shaftMat.opacity) * k;
       this.shafts.visible = this.shaftMat.opacity > .005 && this.north[1].visible;
       const view = this.materials.view;
