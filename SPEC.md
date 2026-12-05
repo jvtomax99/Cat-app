@@ -271,6 +271,15 @@ more than today (upstairs about 152 draw calls); it adds at most 3 MB to the
 download; it's as smooth as today on his phone. Not in it: the other rooms,
 moving furniture, Mochi casting sharp shadows on the room, the duvet lump.
 
+The baked bathroom (Merlin approved 2026-12-05, `docs/bathroom-baked-plan.md`):
+the same Blender rebuild for the bathroom, with a tall glass wall over the
+tub in place of its small window, her floor plan unchanged. Done when: its
+Room view by day and night on Merlin's phone has the picture's soft warm
+light, cream stone, clawfoot tub and brass; `bathroom.mjs` 21 of 21,
+`clipping.mjs` bathroom no worse than today; upstairs House view no more
+than 137 draw calls; at most 3 MB added; as smooth as today. Not in it: a
+bigger room, the shower, double vanity, chair and chest, mirror reflections.
+
 ## Not in v1 (draft, Merlin to confirm)
 - Picking her up or carrying her, dragging food or the brush to her (plan
   B of phase 14; "Later" unless Merlin approves).

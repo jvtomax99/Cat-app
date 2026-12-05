@@ -1,37 +1,25 @@
-# Handoff (2026-12-04): baked bedroom, session 2 done; next, session 3
+# Handoff (2026-12-05): baked bathroom, session 1 next
 
 ## Goal and exact next step
-Merlin wants the bedroom to look like `docs/house/reference-bedroom.jpg`
-(plan: `docs/bedroom-baked-plan.md`). Session 2 is done and on the preview
-(`5a5087a`). **Next: session 3:** a separate reviewer subagent on the diff
-since `150157c`, fix what it finds, Merlin's phone check (looks, smoothness,
-download time), then "Go live" only on his word.
+The bedroom built in Blender is live (build 576). Merlin wants the same for
+the bathroom (`docs/house/reference-bathroom.jpg`). Plan approved:
+`docs/bathroom-baked-plan.md` (tall glass wall over the tub; her floor plan
+unchanged). **Next: its session 1:** share the bedroom's pipeline (Blender
+helpers; `dist/baked-room.js` loader out of `bedroom.js`, bedroom must test
+and look the same), then `tools/blender/bathroom.py`, bake, stills next to
+the reference. Show Merlin (and Lettuce) the stills before session 2.
 
-## Done (session 2)
-- `tools/blender/bedroom.py`: Meshy chair decimated to 8k triangles; metal
-  baked as matte (brass came out black); duvet and throw tucked in (they
-  hung half a metre into her walkway and over the bench); low-poly leaves.
-- `tools/blender/export.py`: GLB joined by material (39 meshes, 67k
-  triangles), walls by name, lightmaps to webp. Steps: ARCHITECTURE.md
-  "Blender bedroom".
-- `dist/bedroom.js` `loadBaked`/`useBaked`: loads it the first time she's
-  upstairs, day/night lightmap mix, walls hang on the old panels so hiding
-  works; code-built room stays until it arrives, if it fails, or with
-  `?bakedroom=0`.
-- Checks (final bake): `bedroom.mjs` 11 of 11 (seeds 4, 5); House view
-  upstairs 137 draw calls (was 152); download +1.19 MB (limit 3);
-  `npm run check` passes; clipping bedroom: bed and tail clean, body only
-  the window seat (-13 cm; the old room -25 cm there, so not new).
-  Stills: `node tools/qa/bedroom-baked.mjs` (beside Blender's phone-*.png),
-  `bedroom-look.mjs` (`NIGHT=1`).
+## Done
+- Baked bedroom sessions 1 and 2, live in build 576 (`MILESTONES.md`).
+  How it works: ARCHITECTURE.md "Blender bedroom" and the `bedroom.js` row.
 
 ## Left
-- Window seat: her head goes into the window wall when she loafs (old).
-- Small looks: brass is matte (no shine), throw has no fringe, bench not
-  arched, the app's painted window view (not the Runway one Blender used).
-- Setup script line for Merlin (cloud installs vanish):
-  `pip install bpy && npm i -g @gltf-transform/cli`.
+- Bedroom: the old window-seat overlap (-13 cm), brass has no shine, the
+  review-pack step of the Deploy workflow fails (the site step passes).
+- Merlin's phone check of the live bedroom.
+- Setup script line for Merlin: `pip install bpy && npm i -g @gltf-transform/cli`.
 
 ## Files to look at first
-`dist/bedroom.js` (`LOOK`, `loadBaked`, `useBaked`, `update`),
-`tools/blender/export.py`, `tools/qa/bedroom-baked.mjs`.
+`docs/bathroom-baked-plan.md`, `dist/bathroom.js` (`A`, `build`),
+`tools/blender/bedroom.py`, `tools/blender/export.py`, `dist/bedroom.js`
+(`loadBaked`, `useBaked`), `dist/house-shell.js` (outside windows).
