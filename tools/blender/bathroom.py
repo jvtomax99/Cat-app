@@ -258,7 +258,8 @@ box('towel', 'towel', rx + .03, rx + .1, Rl['y'] - 1.15, Rl['y'] + .02, tz - tw 
 box('towel', 'towel', rx - .1, rx + .1, Rl['y'], Rl['y'] + .1, tz - tw / 2, tz + tw / 2, bevel=.04, segs=3)
 # Her mat (where she naps): a deep cream shag, its edge soft.
 Mt = A['mat']
-box('mat', 'shag', Mt['x0'], Mt['x1'], 0, .09, Mt['z0'], Mt['z1'], bevel=.04, segs=3, sub=1)
+# (Thin: she naps at floor height on it, clipping.mjs.)
+box('mat', 'shag', Mt['x0'], Mt['x1'], 0, .04, Mt['z0'], Mt['z1'], bevel=.015, segs=2)
 # The travertine stool by the tub's end, in the corner by the vanity
 # (inside the space she keeps clear of the tub and vanity), a folded towel on it.
 sx, sz = 11.55, -8.4
