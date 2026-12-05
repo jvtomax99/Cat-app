@@ -1,11 +1,10 @@
-# Handoff (2026-12-05): baked bathroom on the preview, waiting for Merlin
+# Handoff (2026-12-05): baked bathroom live (build 587)
 
 ## Goal and exact next step
 The bathroom built in Blender with baked light (`docs/bathroom-baked-plan.md`)
 is on the preview: build 587, commit `dfb4fc7`,
-https://jvtomax99.github.io/Cat-app/preview/. **Next: Merlin's phone check,
-then his "Go live"** (live = `git push origin dfb4fc7:main` or the newer reviewed
-sha, Deploy workflow, a row in `MILESTONES.md`).
+https://jvtomax99.github.io/Cat-app/preview/. **Live** since 2026-12-05 (`MILESTONES.md`). Next: Merlin's phone check of
+the live bathroom; then the small items under "Left".
 
 ## Done
 - Session 1: shared loader `dist/baked-room.js`, shared Blender helpers
