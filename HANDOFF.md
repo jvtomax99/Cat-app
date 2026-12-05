@@ -23,7 +23,7 @@ the live bathroom; then the small items under "Left".
 ## Left
 - The Blender script now has the mat at .04 tall; the shipped bake has it
   ~.07 and the app squashes it (`bathroom.js` useBaked). Next bake: drop that.
-- Outside the glass shows 2 upright bars, inside 4 (`house-shell.js` steel spacing).
+- Done: outside the glass now shows 4 upright bars like the inside (`panes: 5`).
 - Both rooms' window "portal" light in Blender points outward (adds little).
 - `A.window` in `bathroom-plan.js` is unused now.
 - Older: bedroom window-seat overlap, brass has no shine, the Deploy workflow's

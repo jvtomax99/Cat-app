@@ -121,7 +121,7 @@ export class HouseShell {
       put(mat, o.a, o.b, o.lo, o.lo + w, fr0, fr1); put(mat, o.a, o.b, o.hi - w, o.hi, fr0, fr1);
       // Bars: steel glazing every 1.6 or so with a transom; a window one down the middle.
       if (o.kind === 'steel') {
-        const n = Math.max(1, Math.round((o.b - o.a) / 1.6));
+        const n = o.panes || Math.max(1, Math.round((o.b - o.a) / 1.6));
         for (let j = 1; j < n; j++) { const s = o.a + (o.b - o.a) * j / n; put('steel', s - .04, s + .04, o.lo, o.hi, fr0, fr1); }
         if (o.transom) put('steel', o.a, o.b, o.transom - .04, o.transom + .04, fr0, fr1);
       } else {
@@ -159,8 +159,9 @@ export class HouseShell {
     this.face('z', S.z1 + T, M.z1 + T, 0, TOP + .45, M.x1, M.x1 + T);
     // The study and the bathroom over it: windows to the sea and the front;
     // the bathroom's tall glass wall over its tub (bathroom-plan.js `glass`,
-    // x 12 to 16 in the hall's frame, here less 12.05), floor to 8.2.
-    this.face('x', S.x0 - T, S.x1 + T, 0, TOP + .45, S.z0, S.z0 - T, [win(-2.35, 2.3, 1.62, 5.3), {a: -.05, b: 3.95, lo: UP + .15, hi: UP + 8.2, kind: 'steel', transom: UP + 6.3}]);
+    // x 12 to 16 in the hall's frame, here less 12.05), floor to 8.2; 5 panes
+    // like the inside (bathroom.js buildGlass).
+    this.face('x', S.x0 - T, S.x1 + T, 0, TOP + .45, S.z0, S.z0 - T, [win(-2.35, 2.3, 1.62, 5.3), {a: -.05, b: 3.95, lo: UP + .15, hi: UP + 8.2, kind: 'steel', transom: UP + 6.3, panes: 5}]);
     this.face('x', S.x0 - T, S.x1 + T, 0, TOP + .45, S.z1, S.z1 + T, [win(0, 3.2, 1.4, 7.2), win(0, 2.4, UP + 2.4, UP + 6.8)]);
     this.face('z', S.z0 - T, S.z1 + T, 0, TOP + .45, S.x1, S.x1 + T, [win(-.6, 2, UP + 2.6, UP + 6.6)]);
     // A band of trim where the upper floor is, and round the living room's roof.
