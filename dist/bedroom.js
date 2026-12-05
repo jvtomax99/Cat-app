@@ -619,7 +619,7 @@ function drawShaft(g, w, h) {
 }
 // Out of the window: a hazy sky, the sea, a green headland, an olive tree
 // leaning in on the left, the terrace's grasses and pots at the bottom.
-function drawView(g, w, h) {
+export function drawView(g, w, h) {
   let x = 3; const r = () => (x = (x * 16807) % 2147483647) / 2147483647;
   const sky = g.createLinearGradient(0, 0, 0, h * .55); sky.addColorStop(0, '#bcd3de'); sky.addColorStop(1, '#eef0e6');
   g.fillStyle = sky; g.fillRect(0, 0, w, h * .56);

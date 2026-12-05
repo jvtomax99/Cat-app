@@ -1,8 +1,11 @@
-# The baked bedroom, made ready for the app (baked plan, session 2):
+# A baked room, made ready for the app (baked plans, session 2):
 #
-#   python3 tools/blender/export.py [models/bedroom]
-#   gltf-transform meshopt models/bedroom/bedroom-raw.glb dist/assets/models/bedroom.glb \
+#   python3 tools/blender/export.py [bedroom|bathroom] [folder with another bake]
+#   gltf-transform meshopt models/<room>/<room>-raw.glb dist/assets/models/<room>.glb \
 #     --quantize-position 14 --quantize-texcoord 12
+#
+# (Below for the bedroom; the bathroom the same with its own names: walls
+# `wall-west-0` ..., its moving things dropped, the app keeps its own.)
 #
 # Reads what `bedroom.py bake` saved (bedroom.blend with its second UV set,
 # bedroom-light-day.exr and -night.exr) and writes:
@@ -21,20 +24,24 @@ import numpy as np
 from mathutils import Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-SRC = os.path.abspath(sys.argv[-1]) if len(sys.argv) > 1 and os.path.isdir(sys.argv[-1]) else os.path.join(ROOT, 'models', 'bedroom')
-OUT = os.path.join(ROOT, 'models', 'bedroom')
+ROOM = next((a for a in sys.argv[1:] if a in ('bedroom', 'bathroom')), 'bedroom')
+SRC = os.path.abspath(sys.argv[-1]) if len(sys.argv) > 1 and os.path.isdir(sys.argv[-1]) else os.path.join(ROOT, 'models', ROOM)
+OUT = os.path.join(ROOT, 'models', ROOM)
 TEX = os.path.join(ROOT, 'dist', 'assets', 'textures')
 B = __import__('json').load(open(os.path.join(OUT, 'plan.json')))
 
-bpy.ops.wm.open_mainfile(filepath=os.path.join(SRC, 'bedroom.blend'))
+bpy.ops.wm.open_mainfile(filepath=os.path.join(SRC, ROOM + '.blend'))
 scene = bpy.context.scene
 
 # Not shipped: the ceiling (the app has none), the glow behind the doorways
 # (the app shows the real rooms), the downlights, the outside picture (the
 # app keeps its own in the window), lights and camera.
-DROP = ('ceiling', 'door-dark', 'bath-dark', 'downlight', 'view')
+# (The bathroom's moving things too: the door's leaf, the roll.)
+DROP = ('ceiling', 'door-dark', 'bath-dark', 'downlight', 'view', 'roll')
 for o in list(bpy.data.objects):
-    if o.type != 'MESH' or o.name.split('.')[0] in DROP: bpy.data.objects.remove(o)
+    # (`leaf` is the door's leaf in white; the twigs' leaves stay.)
+    door = o.type == 'MESH' and o.name.split('.')[0] == 'leaf' and o.data.materials[0].name == 'white'
+    if o.type != 'MESH' or o.name.split('.')[0] in DROP or door: bpy.data.objects.remove(o)
 
 # The chair's material: just its colour picture, at 1024.
 for o in bpy.data.objects:
@@ -62,6 +69,12 @@ X0, X1, ZN, ZS = B['west'], B['east'], B['north'], B['south']
 def tag(o):
     n = o.name.split('.')[0]
     if n.startswith('wall-'): return o.name
+    if ROOM == 'bathroom':
+        # (The glass's bars, rod and curtains, the mirror and its sconces:
+        # the north wall's; the rail and towel, the toilet's roll holder: the east's.)
+        if n in ('bars', 'rod', 'curtain') or n.startswith(('mirror', 'sconce')): return 'north'
+        if n.startswith(('rail', 'towel', 'roll-')): return 'east'
+        if n == 'lining': return 'west'
     if n in ('bars', 'rod', 'curtain'): return 'north'
     if n in ('art', 'art-frame'): return 'east'
     if n in ('mirror', 'mirror-frame'): return 'south'
@@ -96,7 +109,7 @@ for (t, mname, baked), objs in groups.items():
 
 # The lightmaps: linear light in the EXR; out as sRGB of light / scale.
 scales = []
-for name in ('bedroom-light-day', 'bedroom-light-night'):
+for name in (ROOM + '-light-day', ROOM + '-light-night'):
     im = bpy.data.images.load(os.path.join(SRC, name + '.exr'))
     w, h = im.size
     px = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(px); px = px.reshape(-1, 4)
@@ -121,8 +134,8 @@ print('meshes', len(bpy.data.objects), 'triangles', tris)
 for o in sorted(bpy.data.objects, key=lambda o: o.name): print(' ', o.name, len(o.data.polygons))
 
 bpy.ops.export_scene.gltf(
-    filepath=os.path.join(OUT, 'bedroom-raw.glb'), export_format='GLB',
+    filepath=os.path.join(OUT, ROOM + '-raw.glb'), export_format='GLB',
     export_texcoords=True, export_normals=True, export_materials='EXPORT',
     export_image_format='WEBP', export_extras=True, export_apply=True,
     export_cameras=False, export_lights=False, export_yup=True)
-print('wrote', os.path.join(OUT, 'bedroom-raw.glb'))
+print('wrote', os.path.join(OUT, ROOM + '-raw.glb'))

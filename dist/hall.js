@@ -658,7 +658,7 @@ export class Hall {
       this.skirting.visible = this.walls[0].visible;
     }
     // (The tap's water, the roll's paper: whether or not it's drawn.)
-    this.bathroom.update(dt, t);
+    this.bathroom.update(dt, t, night, this.houseFloor ? this.houseFloor === 'up' : this.level === 'up');
     if (lamp) lamp.intensity = damp(lamp.intensity, night ? 26 : 3, 3, dt);
     const M = this.materials;
     M.shade.emissiveIntensity = damp(M.shade.emissiveIntensity, night ? 2.4 : .3, 3, dt);

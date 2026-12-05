@@ -15,7 +15,8 @@
 // its floor; the hall adds its upper floor's height (`up`, 10).
 import * as THREE from 'three';
 import {canvasTexture, drawLinen, roundedBox} from './room.js';
-import {B as BED} from './bedroom.js';
+import {B as BED, drawView} from './bedroom.js';
+import {bakedWanted, fetchBaked, useBaked, stepBake} from './baked-room.js';
 import {A} from './bathroom-plan.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -55,6 +56,17 @@ function blocked(a, b) {
 // The corners to walk round (just outside each patch, on her floor).
 const CORNERS = KEEP.flatMap(r => [[r.x0 - .03, r.z0 - .03], [r.x1 + .03, r.z0 - .03], [r.x1 + .03, r.z1 + .03], [r.x0 - .03, r.z1 + .03]])
   .map(([x, z]) => V(x, 0, z)).filter(p => p.x >= FLOOR.x0 && p.x <= FLOOR.x1 && p.z >= FLOOR.z0 && p.z <= FLOOR.z1 && !KEEP.some(r => inside(p, r)));
+
+// The baked room (docs/bathroom-baked-plan.md; built and lit in Blender:
+// tools/blender/bathroom.py, export.py): its pieces' looks by material name,
+// [picture, tint], as bathroom.py's; how bright the bake shows.
+const LOOK = {
+  wall: ['plaster-cream', '#efe5d8'], stone: ['stone-cream'], travertine: ['stone-cream', '#e9dcc8'], enamel: [null, '#f1e9dc'],
+  porcelain: [null, '#f3eee6'], walnut: ['walnut', '#a68f7a'], brass: [null, '#b08d57'], bronze: [null, '#3b2f27'],
+  towel: ['boucle-cream', '#fbf6ee'], shag: ['boucle-cream', '#efe5d4'], curtain: ['linen-cream', '#fffaf1'], white: [null, '#f2ede4'],
+};
+const BAKE_EXPOSURE = {day: 1.15, night: 1.35};
+const NIGHT_VIEW = new THREE.Color('#1c2433'), DAY_VIEW = new THREE.Color('#ffffff');
 
 // How far the paper reaches at most: down the wall, then along the floor.
 const PAPER_MAX = 2.6;
@@ -108,36 +120,38 @@ export class Bathroom {
       }
       return m;
     };
-    const T = A.wallH, W = A.window, w0 = W.x - W.w / 2, w1 = W.x + W.w / 2;
+    const T = A.wallH, G = A.glass;
     const lx = A.east - A.west, lz = A.south - A.north, mx = (A.west + A.east) / 2, mz = (A.south + A.north) / 2;
     // The floor (small cream tiles; the study's ceiling under it), and the
     // doorway's sill through the wall's thickness.
     const tile = batch(N.tile, {cast: false}), white = batch(M.white, {cast: false});
     tile.box(A.west, A.east, U - .06, U, A.north, A.south);
+    // (Plaster where the walls hide behind the baked room's own.)
+    this.hidden = new THREE.MeshBasicMaterial({visible: false});
     white.box(A.west, A.east, U - .45, U - .06, A.north, A.south);
     const sill = batch(this.hall.bedroom.materials.oak, {cast: false});
     sill.box(BED.east, A.west, U - .06, U + .02, dz0, dz1);
-    // Walls: the bedroom's side with the doorway, the window wall, the
-    // east wall, the south wall (which hides for the Room view).
+    // Walls: the bedroom's side with the doorway, the glass wall (plaster
+    // each side of the glass and over it), the east wall, the south wall
+    // (which hides for the Room view).
     this.west = [
       wall(dz0 - A.north, T, A.west, T / 2, (A.north + dz0) / 2, Math.PI / 2),
       wall(D.w, T - D.h, A.west, (T + D.h) / 2, D.z, Math.PI / 2),
       wall(A.south - dz1, T, A.west, T / 2, (dz1 + A.south) / 2, Math.PI / 2),
     ];
     this.north = [
-      wall(w0 - A.west, T, (A.west + w0) / 2, T / 2, A.north, 0),
-      wall(W.w, W.sill, W.x, W.sill / 2, A.north, 0),
-      wall(W.w, T - W.sill - W.h, W.x, (T + W.sill + W.h) / 2, A.north, 0),
-      wall(A.east - w1, T, (w1 + A.east) / 2, T / 2, A.north, 0),
+      wall(G.x0 - A.west, T, (A.west + G.x0) / 2, T / 2, A.north, 0),
+      wall(G.x1 - G.x0, T - G.h, (G.x0 + G.x1) / 2, (T + G.h) / 2, A.north, 0),
+      wall(A.east - G.x1, T, (G.x1 + A.east) / 2, T / 2, A.north, 0),
     ];
     this.east = wall(lz, T, A.east, T / 2, mz, -Math.PI / 2);
     this.south = wall(lx, T, mx, T / 2, A.south, Math.PI);
     // The doorway's lining through the wall, white.
     white.box(BED.east, A.west, U, U + D.h, dz0 - .08, dz0).box(BED.east, A.west, U, U + D.h, dz1, dz1 + .08).box(BED.east, A.west, U + D.h, U + D.h + .1, dz0 - .08, dz1 + .08);
-    tile.done(); white.done(); sill.done();
+    tile.done(); white.done(); this.sill = sill.done();
 
     this.buildDoor(add);
-    this.buildWindow(add);
+    this.buildGlass(add);
     this.buildTub(add, batch);
     this.buildVanity(add, batch);
     this.buildToilet(add, batch);
@@ -156,17 +170,17 @@ export class Bathroom {
     this.leaf = d;
   }
 
-  // The window over the tub: frosted (the day's light in its glass), white
-  // bars, a deep reveal.
-  buildWindow(add) {
-    const M = this.hall.materials, W = A.window, U = this.up, g = new THREE.Group();
-    g.position.set(W.x, U, A.north); this.group.add(g);
-    add(new THREE.PlaneGeometry(W.w, W.h), M.glass, 0, W.sill + W.h / 2, .02, g, false);
-    for (const x of [-W.w / 2, 0, W.w / 2]) add(new THREE.BoxGeometry(.1, W.h, .12), M.white, x, W.sill + W.h / 2, .06, g, false);
-    for (const y of [W.sill, W.sill + W.h * .5, W.sill + W.h]) add(new THREE.BoxGeometry(W.w + .1, .1, .12), M.white, 0, y, .06, g, false);
-    for (const x of [-W.w / 2 - .06, W.w / 2 + .06]) add(new THREE.BoxGeometry(.12, W.h + .2, .3), M.white, x, W.sill + W.h / 2, .15, g, false);
-    add(new THREE.BoxGeometry(W.w + .24, .12, .3), M.white, 0, W.sill + W.h + .06, .15, g, false);
-    add(new THREE.BoxGeometry(W.w + .4, .08, .38), M.white, 0, W.sill - .04, .19, g, false);
+  // The tall glass wall over the tub: the view (sea, a headland, an olive
+  // tree) in its glass, slim bronze bars, a transom near the top.
+  buildGlass(add) {
+    const N = this.materials, G = A.glass, U = this.up, g = new THREE.Group(), gw = G.x1 - G.x0;
+    g.position.set((G.x0 + G.x1) / 2, U, A.north); this.group.add(g);
+    const view = canvasTexture(512, 512, drawView);
+    N.view = new THREE.MeshStandardMaterial({map: view, emissive: '#ffffff', emissiveMap: view, emissiveIntensity: .9, roughness: 1});
+    N.bronze = new THREE.MeshStandardMaterial({color: '#3b2f27', roughness: .5, metalness: .35});
+    add(new THREE.PlaneGeometry(gw, G.h), N.view, 0, G.h / 2, .02, g, false);
+    for (let i = 0; i <= 5; i++) add(new THREE.BoxGeometry(.1, G.h, .12), N.bronze, -gw / 2 + gw * i / 5, G.h / 2, .06, g, false);
+    for (const y of [.06, 6.3, G.h - .06]) add(new THREE.BoxGeometry(gw, .12, .12), N.bronze, 0, y, .06, g, false);
     this.window = g;
   }
 
@@ -343,10 +357,10 @@ export class Bathroom {
       yaw: wide ? -.2 : -.3,
       from: [11.8, U + 1.5, -4.5],
       across: wide
-        ? [[A.west + .3, U + 4.5, D.z], [Vn.x0, U + 2.4, Vn.z1], [Tb.x1 - .1, U + 1.6, Tb.z1], [A.window.x, U + A.window.sill + A.window.h, A.north], [A.east - .2, U + 2.7, Tl.z1], [A.east - .2, U + .2, A.roll.z]]
+        ? [[A.west + .3, U + 4.5, D.z], [Vn.x0, U + 2.4, Vn.z1], [Tb.x1 - .1, U + 1.6, Tb.z1], [(A.glass.x0 + A.glass.x1) / 2, U + 7, A.north], [A.east - .2, U + 2.7, Tl.z1], [A.east - .2, U + .2, A.roll.z]]
         : [[Vn.x0 + .6, U + 2.2, Vn.z1], [Tb.x1 - .2, U + 1.6, Tb.z1], [A.east - .4, U + 1.2, Tl.z0]],
       bottom: [[(Mt.x0 + Mt.x1) / 2, U, Mt.z1], [A.roll.x - .5, U, A.roll.z]],
-      top: [[A.window.x, U + A.window.sill + A.window.h + .2, A.north], [(Vn.x0 + Vn.x1) / 2, U + 6.6, A.north]],
+      top: [[(A.glass.x0 + A.glass.x1) / 2, U + 7.2, A.north], [(Vn.x0 + Vn.x1) / 2, U + 6.6, A.north]],
     };
   }
 
@@ -412,8 +426,49 @@ export class Bathroom {
   // Is (x, z) in here (or in the doorway's lane, past the bedroom's floor)?
   holds(p) { return p.z < A.south && (p.x > BED.east + .2 || (p.x > LANE.x0 && Math.abs(p.z - D.z) < .9)); }
 
-  update(dt, t) {
-    // (The window and the door's leaf go with their walls; the mirror is the wall's.)
+  // The baked room: fetched the first time she's upstairs; until it
+  // arrives (or if it can't), the code-built room stays.
+  loadBaked() {
+    if (this.bakeAsked || !bakedWanted()) return;
+    this.bakeAsked = true;
+    // (`bakedReady`: true once it's in, false if it failed; for the tests.)
+    this.bakedReady = fetchBaked('bathroom', LOOK).then(({gltf, tex}) => {
+      this.useBaked(gltf, tex);
+      return true;
+    }).catch(e => { console.warn('baked bathroom', e); return false; });
+  }
+
+  useBaked(gltf, tex) {
+    const M = this.hall.materials, N = this.materials, g = this.group;
+    // Out with the code-built room, but its wall panels (their plaster hidden:
+    // each carries its baked wall, so the hiding works as before), the view in
+    // the glass, the doorway's sill and her moving things: the door's leaf,
+    // the water, the roll and its paper.
+    const panels = [...this.west, ...this.north, this.east, this.south];
+    const keep = [...panels, this.window, this.sill, this.leaf, this.stream, this.roll, this.hang, this.trail, this.tip];
+    for (const o of [...g.children]) if (!keep.includes(o)) g.remove(o);
+    for (const p of panels) { for (const c of [...p.children]) p.remove(c); p.material = this.hidden; }
+    for (const c of [...this.window.children]) if (c.material !== N.view) this.window.remove(c);
+    // (The baked bars stand in the wall's thickness: the view goes behind them.)
+    for (const c of this.window.children) c.position.z = -.28;
+    const byName = {'wall-east': this.east, 'wall-south': this.south};
+    this.west.forEach((p, i) => byName['wall-west-' + i] = p);
+    ['wall-north-0', 'wall-north-2', 'wall-north-3'].forEach((n, i) => byName[n] = this.north[i]);
+    this.bake = useBaked({
+      name: 'bathroom', gltf, tex, looks: LOOK, exposure: BAKE_EXPOSURE, parent: g, up: this.up,
+      lit: {leaf: M.leaf, walnut: this.hall.bedroom.materials.walnut, mirror: M.mirror, glow: M.shade, opal: M.shade}, alwaysLit: ['opal'],
+      byName, hangs: {north: this.north[0], east: this.east, west: this.west[1]},
+    });
+    this.baked = gltf.scene;
+  }
+
+  update(dt, t, night = false, up = false) {
+    if (up && !this.bakeAsked) this.loadBaked();
+    // Day to night: the baked light, the view in the glass gone dark.
+    const k = this.bake ? stepBake(this.bake, night, dt) : 1 - Math.exp(-3 * dt), view = this.materials.view;
+    view.emissiveIntensity += ((night ? .03 : .9) - view.emissiveIntensity) * k;
+    view.color.lerp(night ? NIGHT_VIEW : DAY_VIEW, k);
+    // (The glass and the door's leaf go with their walls; the mirror is the wall's.)
     this.window.visible = this.north[1].visible;
     if (this.stream.visible) this.stream.scale.set(1 + Math.sin(t * 40) * .15, 1, 1 + Math.cos(t * 33) * .15);
     // Once she's gone, the paper rolls itself back up (slowly at first).
