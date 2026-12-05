@@ -27,6 +27,8 @@ kitchen. What it does and for whom: `SPEC.md`.
   with a one-line why. Picking one means: go do it.
 - Every reply that leaves a next step ends with my suggestion and clickable
   options (Merlin, 2026-11-12).
+- Waiting for Merlin's answer → always a push notification first, then the
+  clickable options (Merlin, 2026-12-05).
 - Challenge Merlin. If a plan is bad, say so and why, give a better option,
   and name the biggest risk he isn't seeing. Don't argue small stuff. Once
   he decides after hearing you out, build it his way.
