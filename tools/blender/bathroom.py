@@ -202,15 +202,17 @@ cyl('tap-foot', 'brass', Tp['x'], vtop + .05, Tp['z0'], .08, .1, r2=.07, verts=2
 tube('tap', 'brass', [(Tp['x'], vtop, Tp['z0']), (Tp['x'], vtop + Tp['h'] - .25, Tp['z0']), (Tp['x'], vtop + Tp['h'], Tp['z0'] + .2),
                       (Tp['x'], vtop + Tp['h'] - .05, Tp['z1'] - .12), (Tp['x'], vtop + Tp['h'] - .35, Tp['z1'])], .04)
 o = cyl('tap-lever', 'brass', Tp['x'] + .16, vtop + .5, Tp['z0'], .02, .32, verts=8); o.rotation_euler = (0, 1.1, 0)
-# On the counter: a stone dish with a cream soap, a little vase of twigs.
-box('dish', 'travertine', Vn['x0'] + .35, Vn['x0'] + .75, vtop, vtop + .06, Vn['z0'] + .3, Vn['z0'] + .58, bevel=.02)
-box('soap', 'towel', Vn['x0'] + .42, Vn['x0'] + .68, vtop + .06, vtop + .15, Vn['z0'] + .37, Vn['z0'] + .52, bevel=.04, segs=3)
-lathe('vase', 'travertine', Vn['x0'] + 1.35, vtop, Vn['z0'] + .35, [(.01, 0), (.13, 0), (.18, .12), (.17, .26), (.08, .4), (.07, .48), (.05, .47), (.06, .4), (.01, .38)], segs=24)
+# On the counter, at its east end past the bowl (she drinks and sits at its
+# west half, clipping.mjs): a stone dish with a cream soap, a little vase of twigs.
+dx, dz = Vn['x1'] - .3, Vn['z1'] - .25
+box('dish', 'travertine', dx - .17, dx + .17, vtop, vtop + .06, dz - .12, dz + .12, bevel=.02)
+box('soap', 'towel', dx - .11, dx + .11, vtop + .06, vtop + .15, dz - .07, dz + .07, bevel=.04, segs=3)
+vx, vz = Vn['x1'] - .28, Vn['z0'] + .3
+lathe('vase', 'travertine', vx, vtop, vz, [(.01, 0), (.13, 0), (.18, .12), (.17, .26), (.08, .4), (.07, .48), (.05, .47), (.06, .4), (.01, .38)], segs=24)
 random.seed(7)
 for k in range(3):
     ln, rz, rx = 1.0 + k * .25, (k - 1) * .35, -.1 + k * .1
     tip = Vector((0, 0, ln)); tip.rotate(__import__('mathutils').Euler((rx, rz, 0)))
-    vx, vz = Vn['x0'] + 1.35, Vn['z0'] + .35
     c = cyl('twig', 'walnut', vx + tip.x / 2, vtop + .45 + tip.z / 2, vz - tip.y / 2, .012, ln, verts=5, bake=False)
     c.rotation_euler = (rx, rz, 0)
     for j in range(5):

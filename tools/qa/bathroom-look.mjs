@@ -12,6 +12,8 @@ const until = async (f, max) => { for (let i = 0; i < max; i += 10) { if (await 
 const close2 = async n => { await page.evaluate(() => kitten.CAMERA_VIEWS.follow()); await step(50); await shot(n + '-close'); await page.evaluate(() => kitten.CAMERA_VIEWS.room()); await step(30); };
 const shot = n => page.locator('canvas').first().screenshot({path: `${OUT}/${wide ? 'wide-' : ''}${n}.png`});
 await page.evaluate(() => { kitten.goTo('bathroom'); kitten.brain.nextIdle = kitten.clock + 1e6; kitten.brain.nextShow = kitten.clock + 1e6; });
+await step(2);
+console.log('baked', await page.evaluate(async () => await kitten.hall.bathroom.bakedReady ?? 'off'));
 await step(120); await shot('room');
 console.log(await page.evaluate(() => JSON.stringify({wing: kitten.hall.wing, level: kitten.hall.level, pos: kitten.brain.pos})));
 if (!process.env.ONLY) {
