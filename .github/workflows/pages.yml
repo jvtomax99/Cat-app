@@ -63,11 +63,16 @@ jobs:
       - name: Assemble site
         run: tools/build-site.sh review-pack
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - id: upload
+        uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # (Not actions/deploy-pages: it labels the publish with main's commit, and
+      # Pages drops a label it has seen lately; tools/pages-deploy.mjs.)
       - id: deployment
-        uses: actions/deploy-pages@v4
+        run: node tools/pages-deploy.mjs "${{ steps.upload.outputs.artifact_id }}" site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   review:
     needs: site
@@ -115,11 +120,12 @@ jobs:
           rm -rf preview-src/dist/review
           tools/build-site.sh review-pack
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - id: upload
+        uses: actions/upload-pages-artifact@v3
         with:
           path: _site
           name: github-pages-review
       - id: deployment
-        uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-review
+        run: node tools/pages-deploy.mjs "${{ steps.upload.outputs.artifact_id }}" review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
