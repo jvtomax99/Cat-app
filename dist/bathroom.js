@@ -456,7 +456,7 @@ export class Bathroom {
     ['wall-north-0', 'wall-north-2', 'wall-north-3'].forEach((n, i) => byName[n] = this.north[i]);
     this.bake = useBaked({
       name: 'bathroom', gltf, tex, looks: LOOK, exposure: BAKE_EXPOSURE, parent: g, up: this.up,
-      lit: {leaf: M.leaf, walnut: this.hall.bedroom.materials.walnut, mirror: M.mirror, glow: M.shade, opal: M.shade}, alwaysLit: ['opal'],
+      lit: {leaf: M.leaf, walnut: this.hall.bedroom.materials.walnut, mirror: M.mirror, glow: M.shade, opal: M.shade}, alwaysLit: ['opal'], shiny: {brass: {metalness: 1, roughness: .3, baked: .75}},
       byName, hangs: {north: this.north[0], east: this.east, west: this.west[1]},
     });
     this.baked = gltf.scene;

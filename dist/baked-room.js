@@ -33,11 +33,13 @@ export function fetchBaked(name, looks) {
 // The room's materials and its meshes on their walls. `lit`: by name, the
 // materials of the pieces that weren't baked (leaves, a mirror) and so take
 // the scene's own light; `alwaysLit`: names lit so even when baked (a
-// lampshade that glows); `own`: pieces that keep their own picture (a bought chair).
+// lampshade that glows); `own`: pieces that keep their own picture (a bought chair);
+// `shiny`: by name, metals that keep their baked light and reflect the room
+// on top ({metalness, roughness, baked: how much of the bake they keep}).
 // `byName`: wall panels by the GLB's wall names; `hangs`: by the first part
 // of a piece's name (`north_bronze` hangs on hangs.north). Returns the bake
 // (its uniforms; `stepBake` moves it).
-export function useBaked({name, gltf, tex, looks, exposure, lit = {}, alwaysLit = [], own = [], byName = {}, hangs = {}, parent, up}) {
+export function useBaked({name, gltf, tex, looks, exposure, lit = {}, alwaysLit = [], own = [], shiny = {}, byName = {}, hangs = {}, parent, up}) {
   const root = gltf.scene, [sd, sn] = root.userData.lightScale || [1, 1];
   const day = tex(`${name}-light-day`), night = tex(`${name}-light-night`);
   for (const t of [day, night]) { t.channel = 1; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 1; }
@@ -53,12 +55,30 @@ export function useBaked({name, gltf, tex, looks, exposure, lit = {}, alwaysLit 
     m.customProgramCacheKey = () => `${name}-baked`;
     return m;
   };
+  // (A metal: a standard material, so the room's reflection and the lamps'
+  // highlights come with it, and its baked light added as a glow, so it
+  // stays as lit as the bake by day and by night.)
+  const shine = (map, color, {metalness = 1, roughness = .3, baked: keep = .7} = {}) => {
+    const m = new THREE.MeshStandardMaterial({map, color: color || '#ffffff', metalness, roughness, lightMap: day});
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, {bakeNight: bake.night, nightMap: bake.nightMap, bakeScale: bake.scale, bakeExposure: bake.exposure});
+      const chunk = THREE.ShaderChunk.lights_fragment_maps.replace(
+        /vec4 lightMapTexel = texture2D\( lightMap, vLightMapUv \);\s*vec3 lightMapIrradiance = [^;]*;\s*irradiance \+= lightMapIrradiance;/,
+        `totalEmissiveRadiance += diffuseColor.rgb * mix(texture2D(lightMap, vLightMapUv).rgb * bakeScale.x, texture2D(nightMap, vLightMapUv).rgb * bakeScale.y, bakeNight) * bakeExposure * ${keep.toFixed(3)};`);
+      if (chunk === THREE.ShaderChunk.lights_fragment_maps) console.warn('baked-room: shiny shader not patched');
+      const fs = sh.fragmentShader.replace('#include <lights_fragment_maps>', chunk);
+      sh.fragmentShader = 'uniform sampler2D nightMap;\nuniform vec2 bakeScale;\nuniform float bakeNight, bakeExposure;\n' + fs;
+    };
+    m.customProgramCacheKey = () => `${name}-shiny-${keep}`;
+    return m;
+  };
   const mats = {};
   const made = mesh => {
     const n = mesh.material.name;
     if (!mesh.geometry.attributes.uv1 || alwaysLit.includes(n)) return lit[n] ?? new THREE.MeshStandardMaterial({color: mesh.material.color, roughness: .6});
     if (own.includes(n)) return mats[n] ??= baked(mesh.material.map, null);
     const [pic, tint] = looks[n] || [null, '#cccccc'];
+    if (shiny[n]) return mats[n] ??= shine(pic && tex(pic), tint, shiny[n]);
     return mats[n] ??= baked(pic && tex(pic), tint);
   };
   root.position.y = up; parent.add(root); parent.updateMatrixWorld(true);

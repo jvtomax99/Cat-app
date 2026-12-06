@@ -26,7 +26,8 @@ the live bathroom; then the small items under "Left".
 - Done: outside the glass now shows 4 upright bars like the inside (`panes: 5`).
 - Both rooms' window "portal" light in Blender points outward (adds little).
 - `A.window` in `bathroom-plan.js` is unused now.
-- Older: bedroom window-seat overlap, brass has no shine, the Deploy workflow's
+- Done: bathroom brass shines (`shiny` in `baked-room.js`: metal plus its bake).
+- Older: bedroom window-seat overlap, the Deploy workflow's
   review-pack step hangs or fails (the site step passes).
 - Setup line for Merlin: `pip install bpy && npm i -g @gltf-transform/cli`.
 
