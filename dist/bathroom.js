@@ -459,18 +459,6 @@ export class Bathroom {
       lit: {leaf: M.leaf, walnut: this.hall.bedroom.materials.walnut, mirror: M.mirror, glow: M.shade, opal: M.shade}, alwaysLit: ['opal'],
       byName, hangs: {north: this.north[0], east: this.east, west: this.west[1]},
     });
-    // (Her mat, baked about .07 tall, pressed down to .04: she naps at floor
-    // height, so a thick shag swallows her (clipping.mjs); the next bake has
-    // it so: tools/blender/bathroom.py.)
-    // (Its positions are stored packed, so this works on the mesh as placed:
-    // squashed, then set back down on the floor.)
-    gltf.scene.traverse(o => {
-      if (!o.isMesh || o.name !== 'room_shag') return;
-      const box = new THREE.Box3().setFromObject(o, true), h = box.max.y - box.min.y;
-      if (h < .045) return;
-      o.scale.y *= .04 / h; o.updateWorldMatrix(true, false);
-      o.position.y += box.min.y - new THREE.Box3().setFromObject(o, true).min.y;
-    });
     this.baked = gltf.scene;
   }
 

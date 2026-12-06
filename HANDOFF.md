@@ -21,8 +21,8 @@ the live bathroom; then the small items under "Left".
   -2 cm, a paw into the bowl's edge -7 cm (once, loafing on the counter).
 
 ## Left
-- The Blender script now has the mat at .04 tall; the shipped bake has it
-  ~.07 and the app squashes it (`bathroom.js` useBaked). Next bake: drop that.
+- Done: rebaked with the mat .04 tall; the app's squash is gone. Clipping
+  bathroom now body PASS, tail PASS.
 - Done: outside the glass now shows 4 upright bars like the inside (`panes: 5`).
 - Both rooms' window "portal" light in Blender points outward (adds little).
 - `A.window` in `bathroom-plan.js` is unused now.
