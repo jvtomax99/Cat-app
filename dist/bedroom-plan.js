@@ -11,7 +11,8 @@ export const B = {
   window: {x: .5, w: 6.0, sill: 1.9, h: 5.6},
   bed: {x0: 2.45, x1: 6.95, z0: -13.15, z1: -8.15, top: 1.72},
   tables: [[-14.15, -13.35], [-7.95, -7.15]], tableX: 6.0, tableTop: 1.65,
-  seat: {x0: -2.95, x1: 3.95, z0: -16.45, z1: -15.45, top: 1.6},
+  // (1.5 deep, Merlin 2026-12-07: at 1.0 she sat half off its front edge.)
+  seat: {x0: -2.95, x1: 3.95, z0: -16.45, z1: -14.95, top: 1.6},
   wardrobe: {x0: 1.85, x1: 6.95, z0: -1.55, z1: -.45, top: 7.6},
   // (On the landing's wall, between the door and the wardrobe: from the
   // Room view, by the west wall, it would stand in front of everything.)
