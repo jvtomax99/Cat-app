@@ -1,5 +1,7 @@
 # When the review branch changes, republish the site so /preview/ updates.
-# (Pages deploys run from main; this just asks that workflow to run.)
+# The deploy runs on the preview branch so Pages labels each publish with its
+# newest commit (main's commit repeats, and Pages sat on repeats for an hour).
+# The site content is the same: pages.yml still takes the live app from main.
 name: Update preview
 
 on:
@@ -13,6 +15,6 @@ jobs:
   trigger:
     runs-on: ubuntu-latest
     steps:
-      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+      - run: gh workflow run pages.yml --ref claude/expressive-cat-modern-ui-65z6r5 --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
