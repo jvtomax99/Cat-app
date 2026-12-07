@@ -1,8 +1,7 @@
 # Handoff (2026-12-07): slow preview deploy fixed; small leftovers remain
 
 ## Goal and exact next step
-Live is build 597 (`c47a967`, `MILESTONES.md`). Preview is build 599 (only
-deploy changes). Next: Merlin picks one of the items under "Left".
+Live is build 597 (`c47a967`, `MILESTONES.md`). Preview is build 602. Next: Merlin picks one of the items under "Left".
 
 ## Done
 - `3983de5`: `preview.yml` dispatches "Deploy site" on the preview branch, so
@@ -14,8 +13,10 @@ deploy changes). Next: Merlin picks one of the items under "Left".
   Merlin's OK (they act at once).
 - Not verified: whether the review job's second publish (same label, about
   40 minutes later) goes out. Check `/preview/review/` once after a run.
-- One run's publish failed with "No artifacts named github-pages"; a fresh
-  run worked. If it repeats, re-run rather than change anything.
+- `48cf5cf`: publish failed 3 of 4 runs ("No artifacts named github-pages":
+  deploy-pages asked 0.3 s after the upload, before GitHub listed it). Each
+  publish now waits until the upload is listed. First run after: preview 602.
+  `main`'s copy of pages.yml lacks this until the next Go live.
 
 - Tidy-ups: bathroom plan's unused `window` removed; window-seat landing
   spot 15 cm further from the wall (paw into the wall 16 cm, now under 3;
