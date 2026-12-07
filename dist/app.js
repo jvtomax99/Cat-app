@@ -982,17 +982,11 @@ function bedGround(x, z) {
   if (r < R - .14) return lerp(room.bedTop, rim, smoothstep(r, room.bedRadius, R - .14));
   return r < R - .02 ? rim : lerp(rim, 0, smoothstep(r, R - .02, R + .08));
 }
-// Her body over the bed's rim: as high as it is under her chest, middle or
-// hips (stepping in, her elbows and knees went into the rim).
-function bedBody() {
-  const p = brain.pos, sx = Math.sin(brain.heading), sz = Math.cos(brain.heading);
-  return Math.max(...[.3, 0, -.4].map(k => bedGround(p.x + sx * k, p.z + sz * k)));
-}
 // Walking in the study: round her bed, not through its rim, and in and out
 // of it over its low front, by the spot just in front of it.
 function bedWay(p, t) {
   const B = room.bed.position, ry = room.bed.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry), R = room.bedR, CLR = R + .5;
-  const front = new THREE.Vector3(B.x + fx * (R + .55), 0, B.z + fz * (R + .55));
+  const front = new THREE.Vector3(B.x + fx * (R + .55), 0, B.z + fz * (R + .7));
   const inP = Math.hypot(p.x - B.x, p.z - B.z) < R, inT = Math.hypot(t.x - B.x, t.z - B.z) < R;
   const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < .2;
   if (inT && !inP) return near(p, front) ? null : front;
@@ -1551,10 +1545,11 @@ function updateCat(dt, t) {
     // The body is only raised as a whole where the rim under her middle
     // would come up into her belly.
     const sn = Math.sin(brain.heading), cs = Math.cos(brain.heading), at = k => bedGround(brain.pos.x + sn * k, brain.pos.z + cs * k);
-    const hy = at(-HIPS_BACK), fy = at(.15), base = Math.max(hy, at(-.2) - .14, at(0) - .1);
+    const hy = at(brain.speed > .1 ? -HIPS_BACK : -.35), fy = at(.15), base = Math.max(hy, at(-.2) - .14, at(0) - .1);
     brain.elevation = damp(brain.elevation, base, 8, dt);
     brain.slope = damp(brain.slope || 0, Math.atan2(fy - base, HIPS_BACK + .3) * STAIR_TILT, 10, dt);
   } else if (!J) { brain.elevation = damp(brain.elevation, brain.perch ? perchTop() : groundAt(brain.pos), 8, dt); brain.slope = 0; }
+  else if (place === room) brain.slope = damp(brain.slope || 0, 0, 10, dt);
   cat.root.position.set(brain.pos.x, brain.elevation, brain.pos.z);
   cat.root.rotation.y = brain.heading;
 

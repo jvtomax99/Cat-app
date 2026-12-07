@@ -192,7 +192,7 @@ export class MotionCat {
     if (name !== this.poseName) {
       const goingDown = LOW.has(name) && !LOW.has(this.poseName);
       const goingUp = !LOW.has(name) && LOW.has(this.poseName);
-      const rising = LYING.has(this.poseName) && !LYING.has(name), lyingDown = LYING.has(name) && !LYING.has(this.poseName);
+      const rising = LYING.has(this.poseName) && this.poseName !== 'belly' && (name === 'sit' || name === 'beg'), lyingDown = LYING.has(name) && !LYING.has(this.poseName);
       this.timing = rising ? TIMING.rise : goingDown || lyingDown ? TIMING.down : goingUp ? TIMING.up : LYING.has(name) ? TIMING.settle : TIMING.quick;
       if ((ctl.poseRate ?? 6) >= 9 && !goingDown && !goingUp && !rising && !lyingDown) this.timing = TIMING.quick;
       this.from = {...this.ch}; this.poseName = name; this.poseAt = t;
