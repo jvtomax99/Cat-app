@@ -907,6 +907,12 @@ function express(name, seconds) { brain.override = name; brain.overrideUntil = c
 function hop() { if (!reduceMotion) brain.hopAt = clockNow; }
 function slowBlink() { brain.slowBlinkAt = clockNow; }
 function yawn() { brain.yawnAt = clockNow; }
+// Waking up: head up and a look round, up onto her front legs (the rig
+// lifts her front end first), a yawn, then on her feet for a long stretch.
+function wakeStretch(then) {
+  setActivity('sit', 1.5, () => { setActivity('stretch', 2.0, then); later(.5, yawn); });
+  later(.6, () => glanceAt(camera.position, 1.2));
+}
 function glanceAt(point, seconds) { brain.glance = point.clone(); brain.glanceUntil = clockNow + seconds; }
 function twitchEar(side = Math.random() < .5 ? 0 : 1, strength = 1) { cat.twitchEar(side, strength); }
 
@@ -3029,8 +3035,7 @@ function act(a, opts = {}) {
       toBed(() => setActivity('sleep'));
       moment('Tucked in for sweet little dreams.', 'i-moon');
     } else {
-      setActivity('stretch', 2.2, () => walkTo(HOME, () => { express('joy', 1.4); hop(); meow('mew'); setActivity('sit'); }));
-      setTimeout(yawn, 300);
+      wakeStretch(() => walkTo(HOME, () => { express('joy', 1.4); hop(); meow('mew'); setActivity('sit'); }));
       say('Good morning, my favourite human.');
       moment('Hello again, sleepyhead.', 'i-sun');
     }
@@ -5231,8 +5236,7 @@ function leaveTitle() {
   brain.nextIdle = clockNow + 9; brain.nextShow = clockNow + 14; brain.nextBird = clockNow + 14;
   if (live) later(.5, () => greet(true));
   else if (!pet.sleeping) {
-    setActivity('stretch', 2.2, () => walkTo(HOME, () => { setActivity('sit'); greet(true); }));
-    later(.3, yawn);
+    wakeStretch(() => walkTo(HOME, () => { setActivity('sit'); greet(true); }));
   }
   if (reduceMotion) return later(.4, endTitle);
   view.glideUntil = clockNow + 3.4;
@@ -5692,7 +5696,7 @@ sheetScrim.addEventListener('click', () => sheetOpen(false));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && isSheetOpen()) sheetOpen(false); });
 
 loadFramePhoto();
-if (params.has('debug')) window.kitten = {house, placeId, setFloor, roomAtTap, inside, get studyCut() { return studyCut; }, builtRoomsFloors: () => builtRooms().some(([, r]) => r.floor.visible), get sunShadow() { return sun.shadow.intensity; }, walkToRoom, callToRoom, climbTo, callToLanding, callToBedroom, callToBathroom, callToLiving, get shell() { return shell; }, bedNap, seatWatch, tapDrink, paperPlay, matNap, applyLevel, stairSit, stairRace, upstairsLook, crossOver, news, pumpNews, wishNow, wishCheck, takePhoto, useToy, openToys, get giftToy() { return giftToy; }, brain, renderJournal, sheetOpen, sheetPeek, cat, get clock() { return clockNow; }, SWAT, express, endPlay, get teach() { return teachStep(); }, get title() { return {stage: titleStage, cine, film, fx: titleFx, full: titleFull, toys: titleToys}; }, ridePendant, sofaNap, kneadThrow, fireside, seaWatch, dash, dogLife, nightLife, nightZoomies, shadowPounce, dockHunt, isNight, get night() { return night; }, setNight(v) { forcedNight = v; refresh(); }, act, yawn, slowBlink, meow, hop, view, setActivity, walkTo, jumpTo, jumpDown, startSolo, knockBook, knockVase, climbTree, batBauble, knockBauble, chaseBauble, rehangBauble, curiousLook, treeHide, boxSit, treePaw, helpDown, xmasTree, TREE, tapCups, knockItem: knockThing, stroll, garlandNap, sinkSit, inSink, hopFrom, stealSalmon, drinkFaucet, vacuumRide, vacuumAttack, invite, zoneAt, touchCat, callTo, zoneUnder(x, y) { setPointer({clientX: x, clientY: y}); const h = catHit(); return h ? zoneAt(h.point) : null; }, refresh, goTo, get place() { return place; }, get kitchen() { return kitchen; }, get hall() { return hall; }, room, get PERCHES() { return PERCHES; }, get SUN_SPOT() { return SUN_SPOT; }, renderer, orbit, pan, zoomBy, toy, toyTarget, sounds, pet, say, CAMERA_VIEWS, camera,
+if (params.has('debug')) window.kitten = {house, placeId, setFloor, roomAtTap, inside, get studyCut() { return studyCut; }, builtRoomsFloors: () => builtRooms().some(([, r]) => r.floor.visible), get sunShadow() { return sun.shadow.intensity; }, walkToRoom, callToRoom, climbTo, callToLanding, callToBedroom, callToBathroom, callToLiving, get shell() { return shell; }, bedNap, seatWatch, tapDrink, paperPlay, matNap, applyLevel, stairSit, stairRace, upstairsLook, crossOver, news, pumpNews, wishNow, wishCheck, takePhoto, useToy, openToys, get giftToy() { return giftToy; }, brain, renderJournal, sheetOpen, sheetPeek, cat, get clock() { return clockNow; }, SWAT, express, endPlay, get teach() { return teachStep(); }, get title() { return {stage: titleStage, cine, film, fx: titleFx, full: titleFull, toys: titleToys}; }, ridePendant, sofaNap, kneadThrow, fireside, seaWatch, dash, dogLife, nightLife, nightZoomies, shadowPounce, dockHunt, isNight, get night() { return night; }, setNight(v) { forcedNight = v; refresh(); }, act, yawn, wakeStretch, slowBlink, meow, hop, view, setActivity, walkTo, jumpTo, jumpDown, startSolo, knockBook, knockVase, climbTree, batBauble, knockBauble, chaseBauble, rehangBauble, curiousLook, treeHide, boxSit, treePaw, helpDown, xmasTree, TREE, tapCups, knockItem: knockThing, stroll, garlandNap, sinkSit, inSink, hopFrom, stealSalmon, drinkFaucet, vacuumRide, vacuumAttack, invite, zoneAt, touchCat, callTo, zoneUnder(x, y) { setPointer({clientX: x, clientY: y}); const h = catHit(); return h ? zoneAt(h.point) : null; }, refresh, goTo, get place() { return place; }, get kitchen() { return kitchen; }, get hall() { return hall; }, room, get PERCHES() { return PERCHES; }, get SUN_SPOT() { return SUN_SPOT; }, renderer, orbit, pan, zoomBy, toy, toyTarget, sounds, pet, say, CAMERA_VIEWS, camera,
   step(dt = 1 / 24, n = 1, drawAll = true) { for (let i = 0; i < n; i++) { virtualNow += dt * 1000; skipDraw = !drawAll && i < n - 1; frame(virtualNow); } skipDraw = false; }};
 
 renderer?.setAnimationLoop(now => { if (manual) return; if (!document.hidden) frame(now); else last = now; });

@@ -1,6 +1,6 @@
 // Short clip of her legs, the camera following from the side, for checking
 // by eye. Writes OUT (default qa-out/<scene>.mp4; needs ffmpeg).
-//   SCENE=walk|turn|run|gallop|sprint|swat|bed|shelf|jump node tools/qa/clip.mjs     (SEED=777, SEC=6, FPS=20)
+//   SCENE=walk|turn|run|gallop|sprint|swat|bed|shelf|jump|wake node tools/qa/clip.mjs     (SEED=777, SEC=6, FPS=20)
 // FLAGS: extra page flags, e.g. FLAGS='&mochi=longhair' for the long-haired Mochi.
 // (sprint: flat out across the room and back, seen from the side; a gallop
 // strides 3 or 4 times a second, so film it at FPS=30 or more.)
@@ -31,6 +31,8 @@ if (SCENE === 'bed') {
   await page.evaluate(() => { kitten.brain.mode = 'idle'; kitten.walkTo(kitten.PERCHES.mantel.base, () => kitten.setActivity('sit', 1e9), false, true); });
   await settle(() => kitten.brain.activity === 'sit');
 }
+// (Asleep on the rug a while, then woken the way the Wake button does it.)
+if (SCENE === 'wake') { await page.evaluate(() => { kitten.brain.mode = 'idle'; kitten.setActivity('sleep', 1e9); }); await step(150); }
 if (SCENE === 'sprint') await page.evaluate(() => { const B = kitten.brain; B.mode = 'idle'; B.pos.set(-2.6, 0, .8); B.heading = Math.PI / 2; });
 await step(SCENE === 'sprint' ? 110 : 20);
 // Go.
@@ -40,6 +42,7 @@ await page.evaluate(scene => {
   if (scene === 'swat') { const B = kitten.brain, pat = n => { kitten.toyTarget.copy(spot(.66)); B.swatAt = spot(.66).setY(.2); setTimeout(() => kitten.toyTarget.copy(spot(.95)), 220);
     kitten.setActivity('swat', kitten.SWAT ?? .45, () => kitten.setActivity('sit', n ? .55 : 1e9, () => pat(n - 1))); }; kitten.setActivity('sit', .4, () => pat(2)); }
   if (scene === 'gallop') kitten.dash();
+  if (scene === 'wake') { kitten.wakeStretch ? kitten.wakeStretch(() => kitten.setActivity('sit', 1e9)) : kitten.setActivity('stretch', 2.2, () => kitten.setActivity('sit', 1e9)); }
 
   if (scene === 'sprint') { const V = kitten.cat.root.position.constructor, go = (x, then) => kitten.walkTo(new V(x, 0, .8), then, 2.6, true); go(2.6, () => go(-2.6, () => kitten.setActivity('sit', 1e9))); }
   if (scene === 'bed') { const b = kitten.place.bed.position; kitten.walkTo(new kitten.cat.root.position.constructor(b.x, 0, b.z), () => kitten.setActivity('sit', 1e9), false, true); }

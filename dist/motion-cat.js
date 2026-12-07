@@ -106,10 +106,16 @@ const PART = c => /^(y|z|x|pitch|roll|yaw)$/.test(c) ? 'pelvis' : /^(spine|chest
 const TIMING = {
   down: {pelvis: [0, .85], chest: [.25, .95], scap: [.15, .8], paws: [.1, .7], head: [0, .6], tail: [.55, 1.0]},
   up: {pelvis: [.12, .65], chest: [0, .55], scap: [0, .5], paws: [0, .4], head: [0, .45], tail: [0, .6]},
+  // Getting up from lying: head up first, then she pushes up on her front
+  // legs while her back end stays down, and only then do the hips rise.
+  rise: {head: [0, .45], chest: [.15, .6], scap: [.15, .55], paws: [.1, .5], pelvis: [.6, .65], tail: [.6, .7]},
+  // From one way of lying to another (loaf to asleep): slow, all together.
+  settle: {pelvis: [0, .7], chest: [0, .8], scap: [0, .7], paws: [0, .6], head: [.1, .9], tail: [.2, 1.0]},
   quick: {pelvis: [0, .22], chest: [0, .25], scap: [0, .22], paws: [0, .2], head: [0, .2], tail: [0, .3]},
 };
 const _m = new THREE.Vector3(), _s = new THREE.Vector3();
 const LOW = new Set(['sit', 'loaf', 'sleep', 'curl', 'beg', 'belly', 'drape']);
+const LYING = new Set(['loaf', 'sleep', 'curl', 'belly', 'drape']);
 
 export class MotionCat {
   constructor(cat) {
@@ -186,8 +192,9 @@ export class MotionCat {
     if (name !== this.poseName) {
       const goingDown = LOW.has(name) && !LOW.has(this.poseName);
       const goingUp = !LOW.has(name) && LOW.has(this.poseName);
-      this.timing = goingDown ? TIMING.down : goingUp ? TIMING.up : TIMING.quick;
-      if ((ctl.poseRate ?? 6) >= 9 && !goingDown && !goingUp) this.timing = TIMING.quick;
+      const rising = LYING.has(this.poseName) && !LYING.has(name), lyingDown = LYING.has(name) && !LYING.has(this.poseName);
+      this.timing = rising ? TIMING.rise : goingDown || lyingDown ? TIMING.down : goingUp ? TIMING.up : LYING.has(name) ? TIMING.settle : TIMING.quick;
+      if ((ctl.poseRate ?? 6) >= 9 && !goingDown && !goingUp && !rising && !lyingDown) this.timing = TIMING.quick;
       this.from = {...this.ch}; this.poseName = name; this.poseAt = t;
     }
     const P = POSES[name];
@@ -200,6 +207,9 @@ export class MotionCat {
       // Crouched but on the move (chasing a toy): she runs nearly upright;
       // the low crouch is for stalking, standing still or creeping.
       if (name === 'crouch' && this.walkW > 0) target = lerp(target, c === 'y' ? this.h0 + POSES.stand.y : POSES.stand[c], this.walkW * .85);
+      // (A stretch isn't held still: she sinks into it, front paws pushing
+      // further out, then eases back a little before getting up.)
+      if (name === 'stretch' && /^(pitch|chest|fdz|z)$/.test(c)) target *= .75 + .4 * Math.sin(Math.PI * clamp((t - this.poseAt - .3) / 1.6, 0, 1));
       this.ch[c] = lerp(this.from[c], target, k);
     }
     const c = this.ch;

@@ -111,3 +111,16 @@ her reach; else a spot on the floor ahead: `patAt`), the wrist hangs and
 flicks flat as it lands; the lean is about twice as big and the chest and
 head dip more the lower the thing is (`dip`). In the title the two pats are still .45 s apart, so
 the first is cut short: re-time in step 5.
+
+Step 4, in-betweens, first part (2026-12-07): waking up. Before, she went
+from lying flat straight into the bow stretch, hips first, and lying to
+sitting (end of every catnap) popped over in .2 s. Now `motion-cat.js` has
+`TIMING.rise` (out of any lying pose: head first, then up on her front
+legs, hips last, about 1.25 s) and `TIMING.settle` (one lying pose to
+another, slow). `wakeStretch()` in `app.js` (Wake button and the title):
+sit up and look round (1.5 s), then the stretch with a yawn; the stretch
+sinks deeper and eases back instead of a frozen hold. Clip: `SCENE=wake
+node tools/qa/clip.mjs`. Already in place before: the head turns before
+the body when settled; ears flick on a spring; the tail lags in turns.
+Not changed: `legs.mjs` floor walk shows a hind leg stretched up to 20 cm
+(1.4% of frames), the same on the old code, so it came in after step 2.
