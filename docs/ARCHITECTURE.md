@@ -5,7 +5,8 @@ step. `npm run dev` serves on :5173. `npm run check` = syntax + care checks.
 Publishing: `.github/workflows/pages.yml` deploys `main` at the root and the
 preview branch (`PREVIEW_BRANCH` in that file) at `/preview/`, plus a review
 pack (`tools/review-pack/`). `preview.yml` re-runs it on every push to the
-preview branch.
+preview branch, dispatched on that branch: Pages labels each publish with
+the run's commit and ignored a repeated `main` label for about an hour.
 
 ## Files
 | File | Job |
@@ -209,8 +210,8 @@ Sounds: the wake-up chime in the still title (`sounds.play`,
   served from the copy. Cache names carry the path (`pk:/Cat-app/preview/:`)
   because live and preview share an address. Off switches: `?sw=off`, or
   `"sw": false` in `version.json`. No `version.json` (local run): no worker.
-- **Nothing is built at publish time** for this: `pages.yml` runs from
-  `main`, so the preview cannot rely on a changed build script.
+- **Nothing is built at publish time** for this: `pages.yml` builds from a
+  checkout of `main`, so the preview cannot rely on a changed build script.
 - **Quality** (`app.js`, "Quality"): after two seconds of frames slower than
   40 ms the room's picture steps down: 1 sharpness to 1.5, 2 two thirds of
   the fur layers (`cat.furLayers`), 3 sharpness 1 and half-size shadows.

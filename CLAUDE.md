@@ -11,8 +11,12 @@ kitchen. What it does and for whom: `SPEC.md`.
   shows at https://jvtomax99.github.io/Cat-app/preview/. The original site
   (elbrilliant4.github.io) is published from a repository the fork can't reach.
 - In the fork, a push does not publish. After pushing, run the "Deploy
-  site" workflow (`pages.yml` on `main`; it republishes `main` unchanged),
-  then check `/preview/version.json` shows the new commit before saying so.
+  site" workflow on the preview branch (it republishes `main` unchanged;
+  run on `main`, Pages sits on it for an hour), then check
+  `/preview/version.json` shows the new commit before saying so.
+- The preview branch may publish the whole site (github-pages environment
+  rule, 2026-12-07), so a change to `.github/workflows/` there acts at once:
+  ask Merlin before changing those files, like going live.
 - Nothing goes live without Merlin saying "Go live". Live = `git push origin
   <reviewed sha>:main`, check the Deploy workflow, add a row to `MILESTONES.md`.
 - This repo only. Never touch Netlify.
