@@ -122,5 +122,12 @@ sit up and look round (1.5 s), then the stretch with a yawn; the stretch
 sinks deeper and eases back instead of a frozen hold. Clip: `SCENE=wake
 node tools/qa/clip.mjs`. Already in place before: the head turns before
 the body when settled; ears flick on a spring; the tail lags in turns.
-Not changed: `legs.mjs` floor walk shows a hind leg stretched up to 20 cm
-(1.4% of frames), the same on the old code, so it came in after step 2.
+Then the floor-walk stretch (`legs.mjs`: a hind leg up to 20 cm, 1.4% of
+frames, same on the old code): stepping into her study bed, `bedBody()`
+lifted her whole body to the rim as soon as her chest was over it, hind
+paws still on the floor. Now, as on the stairs, her hips stay over what is
+under them and `brain.slope` tips her front up onto the rim; the body is
+raised whole only where the rim would reach her belly. `legs.mjs` floor
+walk: worst 20.3 → 9.0 cm, 1.4% → 0.4%. `clipping.mjs` study: the bed no
+longer touches her (was 2 cm). Left: about 9 cm for a moment as the hips
+come over the rim.

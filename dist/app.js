@@ -1544,7 +1544,17 @@ function updateCat(dt, t) {
     brain.elevation = Math.abs(hy - ref) > .6 ? damp(ref, hy, 8, dt) : hy;
     brain.slope = damp(brain.slope || 0, Math.atan2(fy - hy, HIPS_BACK + .15) * STAIR_TILT, 10, dt);
     if (place === hall) { const lv = hall.setLevel(hall.levelAt(brain.elevation)), wg = hall.setWing(hall.wingAt(brain.pos)); if (lv || wg) applyLevel(); }
-  } else if (!J) { brain.elevation = damp(brain.elevation, brain.perch ? perchTop() : place === room ? bedBody() : groundAt(brain.pos), 8, dt); brain.slope = 0; }
+  } else if (!J && place === room && !brain.perch) {
+    // Stepping into or out of her study bed: as on the stairs, her hips stay
+    // over what is under them and her front tips up onto the rim (lifted
+    // whole to the rim's height, her hind paws couldn't reach the floor).
+    // The body is only raised as a whole where the rim under her middle
+    // would come up into her belly.
+    const sn = Math.sin(brain.heading), cs = Math.cos(brain.heading), at = k => bedGround(brain.pos.x + sn * k, brain.pos.z + cs * k);
+    const hy = at(-HIPS_BACK), fy = at(.15), base = Math.max(hy, at(-.2) - .14, at(0) - .1);
+    brain.elevation = damp(brain.elevation, base, 8, dt);
+    brain.slope = damp(brain.slope || 0, Math.atan2(fy - base, HIPS_BACK + .3) * STAIR_TILT, 10, dt);
+  } else if (!J) { brain.elevation = damp(brain.elevation, brain.perch ? perchTop() : groundAt(brain.pos), 8, dt); brain.slope = 0; }
   cat.root.position.set(brain.pos.x, brain.elevation, brain.pos.z);
   cat.root.rotation.y = brain.heading;
 
