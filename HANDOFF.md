@@ -1,7 +1,7 @@
-# Handoff (2026-12-07): slow preview deploy fixed; small leftovers remain
+# Handoff (2026-12-07): fast preview deploys, deeper window seat; all live (606)
 
 ## Goal and exact next step
-Live and preview are build 603 (`7939c19`, `MILESTONES.md`). Next: Merlin picks one of the items under "Left".
+Live and preview are build 606 (`fb6fc1b`, `MILESTONES.md`). Next: Merlin picks one of the items under "Left".
 
 ## Done
 - `3983de5`: `preview.yml` dispatches "Deploy site" on the preview branch, so
