@@ -131,3 +131,14 @@ raised whole only where the rim would reach her belly. `legs.mjs` floor
 walk: worst 20.3 → 9.0 cm, 1.4% → 0.4%. `clipping.mjs` study: the bed no
 longer touches her (was 2 cm). Left: about 9 cm for a moment as the hips
 come over the rim.
+
+Step 5, title: skipped (Merlin, 2026-12-07). On a phone with the
+long-haired Mochi the title plays the opening film (phase 15), not this 3D
+sequence; it only shows on a wide screen, for the first Mochi, or when the
+film fails. Not worth an hour for screens the real users don't use. Still
+in the 3D sequence if it is ever wanted: the running leap to the mantel
+has no gather, and the two vase pats are .45 s apart, so the first is cut
+short.
+
+Phase closed 2026-12-07 (live build 610). The "title clip re-recorded"
+part of Done when was dropped with step 5.
