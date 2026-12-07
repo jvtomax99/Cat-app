@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -66,6 +67,17 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # GitHub can take a few seconds to list a fresh upload; asked at once,
+      # deploy-pages finds none and fails (2026-12-07).
+      - name: Wait until the upload is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 30); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq .total_count || echo 0)
+            [ "$n" -gt 0 ] && exit 0; sleep 2
+          done
+          echo "::warning::upload not listed after a minute; trying anyway"
       - id: deployment
         uses: actions/deploy-pages@v4
 
@@ -119,6 +131,17 @@ jobs:
         with:
           path: _site
           name: github-pages-review
+      # GitHub can take a few seconds to list a fresh upload; asked at once,
+      # deploy-pages finds none and fails (2026-12-07).
+      - name: Wait until the upload is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 30); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages-review" --jq .total_count || echo 0)
+            [ "$n" -gt 0 ] && exit 0; sleep 2
+          done
+          echo "::warning::upload not listed after a minute; trying anyway"
       - id: deployment
         uses: actions/deploy-pages@v4
         with:
