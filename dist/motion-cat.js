@@ -60,7 +60,8 @@ const BASE = {y: 0, z: 0, x: 0, pitch: 0, roll: 0, yaw: 0, spine: 0, spineRoll: 
 const POSES = {
   stand: {},
   // Low and ready: the chest drops between the shoulder blades, which ride up.
-  crouch: {y: -.07, z: -.02, pitch: -.03, chest: -.06, scap: .03, hock: -.1, headPitch: -.04, tailLift: -.75, tailCurl: .05},
+  // (15 cm down, legs well bent: at 7 cm she looked to be standing.)
+  crouch: {y: -.15, z: -.02, pitch: -.04, chest: -.1, scap: .05, hock: -.1, headPitch: -.04, tailLift: -.75, tailCurl: .05},
   // Eating or drinking: hind legs gathered, the front dipped, shoulder
   // blades high and the neck stretched down to the bowl.
   eat: {y: -.06, z: .02, pitch: -.12, spine: -.03, chest: -.2, scap: .055, hock: -.1, headPitch: 0, tailLift: -.8, tailCurl: .05},
