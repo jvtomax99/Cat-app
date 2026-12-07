@@ -23,11 +23,12 @@ Live and preview are build 603 (`7939c19`, `MILESTONES.md`). Next: Merlin picks 
   her head still touches the window's bronze frame about 6 cm as she lands).
   Checked: `npm run check`; `bedroom.mjs` 11 of 11; clipping bedroom (seat).
 
+- Window seat 1.5 deep (was 1.0), her spot 85 cm from the wall; bedroom
+  rebaked. She sits fully on it. Checked: `bedroom.mjs` 11 of 11; clipping
+  (seat) body worst -1.8 cm (elbow on the cushion), wall and frame clear.
+
 ## Left
 - Both rooms' window "portal" light in Blender points outward (adds little).
-- Bedroom window seat: she sits facing the window with her back end a
-  little past the cushion's front edge (was so before 2026-12-07). A real fix
-  is a deeper seat (Blender rebake) or sitting along the seat.
 - Setup line for Merlin: `pip install bpy && npm i -g @gltf-transform/cli`;
   the Blender bake also needs `node tools/blender/plan-json.mjs bathroom >
   models/bathroom/plan.json` first (models/ isn't in git). A bake takes ~24 min.
