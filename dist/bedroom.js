@@ -406,7 +406,9 @@ export class Bedroom {
       perches: {
         // (Up onto the bed from its south side: the bench stands at its foot.)
         bigBed: {spot: at(Bd.x0 + 1.4, Bd.z1 - 1.45), top: U + Bd.top, base: at(Bd.x0 + 1.4, Bd.z1 + .85), face: -Math.PI / 2},
-        windowSeat: {spot: at(.5, S.z1 - .45), top: U + S.top, base: at(.5, S.z1 + .9), face: Math.PI},
+        // (30 cm in from the seat's edge: deeper, her landing reached 16 cm
+        // into the wall; shallower, she sits half off the cushion.)
+        windowSeat: {spot: at(.5, S.z1 - .3), top: U + S.top, base: at(.5, S.z1 + .9), face: Math.PI},
       },
       seatLook: V(.5, U + 4, B.north - 8),
       home: V(-1.2, U, -6.4),

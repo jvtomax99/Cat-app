@@ -17,10 +17,16 @@ deploy changes). Next: Merlin picks one of the items under "Left".
 - One run's publish failed with "No artifacts named github-pages"; a fresh
   run worked. If it repeats, re-run rather than change anything.
 
+- Tidy-ups: bathroom plan's unused `window` removed; window-seat landing
+  spot 15 cm further from the wall (paw into the wall 16 cm, now under 3;
+  her head still touches the window's bronze frame about 6 cm as she lands).
+  Checked: `npm run check`; `bedroom.mjs` 11 of 11; clipping bedroom (seat).
+
 ## Left
 - Both rooms' window "portal" light in Blender points outward (adds little).
-- `A.window` in `bathroom-plan.js` is unused now.
-- Older: bedroom window-seat overlap (-13 cm).
+- Bedroom window seat: she sits facing the window with her back end a
+  little past the cushion's front edge (was so before 2026-12-07). A real fix
+  is a deeper seat (Blender rebake) or sitting along the seat.
 - Setup line for Merlin: `pip install bpy && npm i -g @gltf-transform/cli`;
   the Blender bake also needs `node tools/blender/plan-json.mjs bathroom >
   models/bathroom/plan.json` first (models/ isn't in git). A bake takes ~24 min.

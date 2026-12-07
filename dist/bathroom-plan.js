@@ -9,11 +9,9 @@ export const A = {
   // The doorway from the bedroom (in line with its door, over the study's
   // own doorway); its leaf stands open into this room, against the south jamb.
   door: {z: BED.bathDoor.z, w: BED.bathDoor.w, h: BED.bathDoor.h},
-  window: {x: 14.1, w: 3.0, sill: 3.4, h: 3.6},
   // The tall glass wall over the tub (Merlin, 2026-12-05; baked plan): from
-  // the floor to near the ceiling, slim bronze bars. Only the Blender build
-  // reads it so far; the app's walls and the house's outside take it in
-  // session 2 (docs/bathroom-baked-plan.md), replacing `window`.
+  // the floor to near the ceiling, slim bronze bars. The Blender build and
+  // the house's outside (house-shell.js) both read it.
   glass: {x0: 12.0, x1: 16.0, h: 8.2},
   tub: {x0: 12.0, x1: 16.2, z0: -9.95, z1: -8.05, top: 1.45},
   vanity: {x0: 7.75, x1: 11.15, z0: -9.95, z1: -8.55, top: 2.15},
