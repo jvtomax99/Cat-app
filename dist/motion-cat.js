@@ -141,6 +141,11 @@ export class MotionCat {
     // is the shortest), so a shorter leg steps a little sooner.
     this.reach = Object.fromEntries(PAWS.map(k => { const L = this.rig.legs[k]; return [k, Math.min(1, (L.la + L.lb) / .448)]; }));
     this.h0 = S.hips.y - .005;
+    // Sitting, the front paws go under the chest. The sit was set on the
+    // first Mochi (front to hind paws .877); on a shorter body the chest
+    // ends up further back, so the paws come back with it (long-haired
+    // Mochi, .764: 10 cm), or her front legs lean out ahead like a slump.
+    this.sitBack = Math.max(0, .877 - (S.frontZ - S.hindZ)) * .9;
     this.ch = {...POSES.stand, y: this.h0};
     this.from = {...this.ch};
     this.poseName = 'stand'; this.poseAt = -1; this.timing = TIMING.quick;
@@ -205,6 +210,7 @@ export class MotionCat {
       // (Pelvis height is kept as an actual height: the resting poses give
       // theirs directly, the others relative to her standing height.)
       let target = c === 'y' && !P.abs ? this.h0 + P.y : P[c];
+      if (c === 'fdz' && (name === 'sit' || name === 'beg')) target -= this.sitBack;
       // Crouched but on the move (chasing a toy): she runs nearly upright;
       // the low crouch is for stalking, standing still or creeping.
       if (name === 'crouch' && this.walkW > 0) target = lerp(target, c === 'y' ? this.h0 + POSES.stand.y : POSES.stand[c], this.walkW * .85);

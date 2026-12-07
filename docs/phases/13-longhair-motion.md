@@ -109,3 +109,18 @@ within the `docs/QA.md` targets; the first Mochi's numbers unchanged.
   head turn as the first Mochi sits down, what the 225 in a jump is (the
   push-off is 165 for six frames by design), frame rate on a phone, poses,
   the behaviour list, `legs.mjs` and `vacuum.mjs` after these changes.
+
+## Phase 14b, 2026-12-07 (she is now the default)
+- Gait chart again, both cats, walk and run: footfalls on target (LH 0,
+  LF .25, RH .5, RF .75), no catch-up steps, no stretch; paw homes already
+  follow her narrower, shorter body. Gaits need no work for now.
+- Poses in the app (feet planted): stand and loaf good (hind legs no longer
+  trail). Crouch was 7 cm down and looked like standing: now 15 cm (both
+  cats; jump numbers unchanged but one wind-up frame, head 38 to 68 m/s2).
+  Sit: her front paws were ahead of her chest (slump): they now come back
+  by her body's shortfall against the first Mochi (`sitBack`, 10 cm on
+  her, 0 on the first Mochi). Sitting down, head worst 31 to 41 m/s2.
+- Rig-check poses (`rig-shots.mjs`) are not what the app shows: the app
+  plants the paws. Judge poses in the app.
+- Next: Merlin's phone numbers (`?fps`), then the fluid list (step 5), the
+  behaviour list (step 6).
