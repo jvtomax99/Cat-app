@@ -131,5 +131,12 @@ within the `docs/QA.md` targets; the first Mochi's numbers unchanged.
   42, landing on the floor 55 to 37, walk stop chest 26 to 15. First
   Mochi's walk chart unchanged. Left: the touch-down on the mantel (~80
   for two frames: an impact), the push-off (by design).
-- Next: Merlin's phone numbers (`?fps`), turns and the head held steady,
-  the tail lag, then the behaviour list (step 6).
+- Fluid, round 2: her head swayed +-2.1 cm with each step (the chest's
+  rock and the spine's yaw carried it; hips only +-.6). The neck now swings
+  against it (`headSide` in `motion.js`, like `headLevel` for the gallop),
+  toward a slow average so turns and looks still come through; off for .6
+  s after a landing. Head sway +-.7 cm (both cats); walk and sit down, head
+  worst 41 to 18 m/s2. Head turn as she sits after a walk 77 to 106 rad/s2
+  (limit 250).
+- Next: Merlin's phone numbers (`?fps`), the tail lag, then the behaviour
+  list (step 6).

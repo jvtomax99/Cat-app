@@ -487,6 +487,9 @@ export class MotionCat {
     // Her head stays level while the body bounds under it: the neck takes up
     // most of the rise and fall (the rig aims it at her head's usual height).
     this.headAvg = damp(this.headAvg ?? rig.headY0 ?? 0, rig.headY0 ?? 0, rw > .05 ? 2.5 : 30, dt);
+    // (Side to side, walking: the head kept on a slow average of where it
+    // rides, so it still follows a turn or a look, not each step's rock.)
+    this.headSideAvg = damp(this.headSideAvg ?? rig.headX0 ?? 0, rig.headX0 ?? 0, 1.5, dt);
     // The tail streams out behind at a run, nearly level; it follows the
     // hips' rise and fall a beat late, and swings wide of a turn, left
     // behind (walking too, a little).
@@ -498,7 +501,7 @@ export class MotionCat {
       spine: {yaw: c.spineYaw - .5 * pelvis.yaw * ww + .02 * ((sw.LF || 0) - (sw.RF || 0)) * ww - (ctl.wiggle || 0) * Math.sin(t * 20) * .08, pitch: c.spine - rw * .17 * flex - .1 * out * dip, roll: c.spineRoll + chestRoll * .5},
       chest: {yaw: c.chestYaw - rock + .22 * lean + .2 * out, pitch: c.chest - .035 * ww - rw * (.02 + .07 * flex) - (.06 * lean + .2 * out) * (.4 + .6 * dip), roll: chestRoll * .5 + SWAT_ROLL * lean},
       head: {yaw: head.yaw + c.headYaw, pitch: head.pitch + c.headPitch - (.1 + .2 * dip) * lean - .12 * out, roll: (head.roll || 0) + c.headRoll + SWAT_ROLL * .6 * lean},
-      neckShare: .5 + .25 * rw, headLevel: {y: this.headAvg, w: .9 * rw},
+      neckShare: .5 + .25 * rw, headLevel: {y: this.headAvg, w: .9 * rw}, headSide: {x: this.headSideAvg, w: .85 * wwE * (1 - rw) * smoother((t - (this.airAt ?? -9) - .6) / .5)},
       scap: {L: scapFor('LF'), R: scapFor('RF')},
       paws,
       tail: {lift: lerp(c.tailLift, 0, stream) + this.tailBob, curl: lerp(c.tailCurl, .04, stream), side: c.tailSide + this.tailLag, up: ctl.tailUp || 0, amp: tl.amp, speed: tl.speed,

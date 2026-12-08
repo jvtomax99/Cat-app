@@ -265,11 +265,22 @@ export class MotionRig {
     // up or down about its base to carry the head toward the asked height.)
     cat.root.updateMatrixWorld(true);
     const hy = cat.root.worldToLocal(B.head.getWorldPosition(_v)).y;
-    this.headY0 = hy;
+    this.headY0 = hy; this.headX0 = _v.x;
     if (s.headLevel?.w > 0) {
       const n = cat.root.worldToLocal(B.neck.getWorldPosition(_v2)), dy = hy - n.y, len = Math.hypot(dy, _v.z - n.z);
       const a = Math.asin(THREE.MathUtils.clamp(dy / len, -1, 1)), b = Math.asin(THREE.MathUtils.clamp((dy + s.headLevel.w * (s.headLevel.y - hy)) / len, -1, 1));
       neck.premultiply(_q2.setFromAxisAngle(X, -THREE.MathUtils.clamp(b - a, -.5, .5)));
+      this.setTurn('neck', neck, chest);
+      this.setTurn('head', head, neck);
+    }
+    // (headSide: {x, w}, the same side to side: walking, her chest rocks
+    // with her steps and the neck swings against it, so the head rides
+    // steady instead of swaying with each stride.)
+    if (s.headSide?.w > 0) {
+      cat.root.updateMatrixWorld(true);
+      const h = cat.root.worldToLocal(B.head.getWorldPosition(_v)), n = cat.root.worldToLocal(B.neck.getWorldPosition(_v2));
+      const dz = Math.max(.05, h.z - n.z), ang = THREE.MathUtils.clamp(s.headSide.w * (s.headSide.x - h.x) / dz, -.15, .15);
+      neck.premultiply(_q2.setFromAxisAngle(Y, ang));
       this.setTurn('neck', neck, chest);
       this.setTurn('head', head, neck);
     }
