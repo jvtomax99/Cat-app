@@ -192,6 +192,16 @@ export class MotionCat {
     const air = ctl.air >= 0 || (ctl.lift || 0) > .03;
     const riding = !!ctl.riding;
 
+    // (Turning counts too: her paws, a body's length apart, travel round as
+    // she turns, so a turn on the spot is stepped round, not slid.)
+    const gait = speed + Math.abs(this.yawRate) * .6;
+    const walking = !air && !riding && gait > .05;
+    this.walkW = damp(this.walkW, walking && speed > .05 ? 1 : 0, walking ? 6 : 4, dt);
+    // (How far into walking she is, eased at both ends: her height follows
+    // it, and a plain fade started her sinking at full speed in one frame.
+    // Worked out before the pose, which uses it too: a frame apart, her body
+    // popped up 7 mm as she stopped.)
+    const wwE = smoother(this.walkW);
     // --- Pose channels ------------------------------------------------------
     let name = POSES[ctl.pose] ? ctl.pose : 'stand';
     if (ctl.air >= 0 || (ctl.lift || 0) > .1) name = 'leap';
@@ -201,9 +211,14 @@ export class MotionCat {
       const rising = LYING.has(this.poseName) && this.poseName !== 'belly' && (name === 'sit' || name === 'beg'), lyingDown = LYING.has(name) && !LYING.has(this.poseName);
       this.timing = rising ? TIMING.rise : goingDown || lyingDown ? TIMING.down : goingUp ? TIMING.up : LYING.has(name) ? TIMING.settle : TIMING.quick;
       if ((ctl.poseRate ?? 6) >= 9 && !goingDown && !goingUp && !rising && !lyingDown) this.timing = TIMING.quick;
+      // (The new pose picks up how the body was already moving and hands
+      // over within a fraction of a second: starting from a standstill,
+      // a change mid-move, landing into a sit, reversed her in one frame.)
+      this.v0 = {}; for (const k of CH) this.v0[k] = clamp(this.chV?.[k] || 0, -3, 3);
       this.from = {...this.ch}; this.poseName = name; this.poseAt = t;
     }
-    const P = POSES[name];
+    const P = POSES[name], since = t - this.poseAt, carry = (since + dt) * Math.exp(-(since + dt) / .06);
+    const before = {...this.ch};
     for (const c of CH) {
       const [delay, dur] = this.timing[PART(c)];
       const k = smoother((t - this.poseAt - delay) / dur);
@@ -213,20 +228,16 @@ export class MotionCat {
       if (c === 'fdz' && (name === 'sit' || name === 'beg')) target -= this.sitBack;
       // Crouched but on the move (chasing a toy): she runs nearly upright;
       // the low crouch is for stalking, standing still or creeping.
-      if (name === 'crouch' && this.walkW > 0) target = lerp(target, c === 'y' ? this.h0 + POSES.stand.y : POSES.stand[c], this.walkW * .85);
+      if (name === 'crouch' && this.walkW > 0) target = lerp(target, c === 'y' ? this.h0 + POSES.stand.y : POSES.stand[c], wwE * .85);
       // (A stretch isn't held still: she sinks into it, front paws pushing
       // further out, then eases back a little before getting up.)
       if (name === 'stretch' && /^(pitch|chest|fdz|z)$/.test(c)) target *= .75 + .4 * Math.sin(Math.PI * clamp((t - this.poseAt - .3) / 1.6, 0, 1));
-      this.ch[c] = lerp(this.from[c], target, k);
+      this.ch[c] = lerp(this.from[c], target, k) + (this.v0?.[c] || 0) * carry;
     }
+    if (dt > 0) { this.chV = {}; for (const k of CH) this.chV[k] = (this.ch[k] - before[k]) / dt; }
     const c = this.ch;
 
     // --- Walk ------------------------------------------------------------------
-    // (Turning counts too: her paws, a body's length apart, travel round as
-    // she turns, so a turn on the spot is stepped round, not slid.)
-    const gait = speed + Math.abs(this.yawRate) * .6;
-    const walking = !air && !riding && gait > .05;
-    this.walkW = damp(this.walkW, walking && speed > .05 ? 1 : 0, walking ? 6 : 4, dt);
     // (Short enough that a planted paw stays within its leg's reach for the
     // whole of its stance: quicker steps, not longer ones, as she speeds up.)
     // From 1.0 she trots; flat out (a dash, zoomies) she gallops: quick
@@ -385,7 +396,7 @@ export class MotionCat {
     this.galW = damp(this.galW || 0, air || riding ? 0 : this.runW || 0, 12, dt);
     const rw = this.galW, tw = (this.trotW || 0) * (1 - (this.runW || 0)), gph = Math.PI * 2 * this.phase;
     const flex = Math.cos(gph + .3), saw = Math.sin(gph + .5), rock = rw * .045 * Math.sin(gph - .5);
-    const pelY = c.y - (.02 + CARRY_LOW) * ww - .006 * ((sw.LH || 0) + (sw.RH || 0)) * ww * (1 - rw - tw) + tw * .012 * Math.sin(2 * gph - .8) + rw * (.04 * Math.sin(gph - 1.9) - .005);
+    const pelY = c.y - (.02 + CARRY_LOW) * wwE - .006 * ((sw.LH || 0) + (sw.RH || 0)) * ww * (1 - rw - tw) + tw * .012 * Math.sin(2 * gph - .8) + rw * (.04 * Math.sin(gph - 1.9) - .005);
     const settled = c.y < this.h0 - .1; // resting on her body (sitting, lying)
     const swayH = .012 * ((sw.RH || 0) - (sw.LH || 0)) * ww * SWAY * (1 - tw);
     // (Reach: a lean forward and a dip of the front, so her mouth finds the food.)

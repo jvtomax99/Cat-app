@@ -122,5 +122,14 @@ within the `docs/QA.md` targets; the first Mochi's numbers unchanged.
   her, 0 on the first Mochi). Sitting down, head worst 31 to 41 m/s2.
 - Rig-check poses (`rig-shots.mjs`) are not what the app shows: the app
   plants the paws. Judge poses in the app.
-- Next: Merlin's phone numbers (`?fps`), then the fluid list (step 5), the
-  behaviour list (step 6).
+- Fluid, round 1 (2026-12-08, `smooth.mjs`, head, worst m/s2): her body
+  hopped 7 mm in one frame whenever she stopped walking (walk blend read a
+  frame apart by the pose and the body height; now worked out first and
+  eased, `wwE`). A new pose now picks up the speed the body had (`v0`,
+  hands over in about .1 s) instead of starting from a standstill.
+  Wind-up 68 to 18, stop after a run 76 to 41, landing into a sit 69 to
+  42, landing on the floor 55 to 37, walk stop chest 26 to 15. First
+  Mochi's walk chart unchanged. Left: the touch-down on the mantel (~80
+  for two frames: an impact), the push-off (by design).
+- Next: Merlin's phone numbers (`?fps`), turns and the head held steady,
+  the tail lag, then the behaviour list (step 6).
