@@ -1,32 +1,34 @@
-# Handoff (2026-12-07)
+# Handoff (2026-12-08)
 
 ## Goal and next step
-Start phase 14b, "Long-haired Mochi moves like a cat"
-(`docs/phases/13-longhair-motion.md`, ROADMAP row 14b). Merlin picked it as
-next (she is the model Lettuce sees).
+Phase 14b, "Long-haired Mochi moves like a cat" (`docs/phases/13-longhair-motion.md`,
+ROADMAP row 14b). Five changes are on preview build 619 (`6ac01c0`), none live.
 
-First step: the brief is from 2026-11-12, when she was behind
-`?mochi=longhair`. She is now the default (`LONGHAIR` in `app.js`), and
-phase 12 (jumps, gallop, swat, wake-up, bed) has changed the motion since.
-Check what in the brief still holds (run its gait chart, old vs new), then
-tell Merlin in plain words what's still wrong and which step comes first.
+Next step: a separate reviewer subagent checks the diff `3b769f1..6ac01c0`
+(`dist/motion-cat.js`, `dist/motion.js`, `dist/real-cat.js`) for bugs and
+broken behaviour, without seeing how it was written. Fix what it finds, push,
+deploy, then ask Merlin for "Go live" (push notification first).
 
-## Done this session
-- Live build 610 (`cb3e871`): wake-up (head first, front legs, sit, a
-  stretch that deepens), study bed step-in (hind legs no longer stretched).
-- Phase 12 closed (`c117638`). Title re-cut skipped: phones play the
-  opening film, not the 3D title sequence (Merlin's pick).
-- A reviewer checked the diff; its fixes are in live build 613
-  (`3b769f1`). One minor finding left: a stretch started again straight
-  after a stretch doesn't sink a second time.
+## Done (commits on the preview branch)
+- `85a0406` Crouch 15 cm deep (was 7, looked like standing). Both cats.
+- `1df83ca` Sit: front paws back under her chest (`sitBack`, from body
+  length; 0 on the first Mochi).
+- `9f9cbdf` No 7 mm body hop when she stops walking (`wwE`, worked out
+  before the pose); a new pose carries on the body's speed (`v0`, `chV`).
+- `8ff5cc8` Head steady while walking (`headSide` in `motion.js`), sway
+  +-2.1 to +-0.7 cm, off for .6 s after a landing.
+- `6ac01c0` Tail lag (`tailLag` in `real-cat.js`): spring on turning and
+  the hips' rise and fall.
+Numbers for each: the "Phase 14b" notes at the end of the phase brief.
 
-## Waiting on Merlin
-Nothing. A phone check of 613 would be good (both builds went live
-without one).
+## Left
+- Reviewer check (above), then Go live.
+- Merlin's phone numbers from `?fps` (asked twice, not yet sent).
+- Behaviour list (brief step 6), then phase Done-when: Merlin watches clips
+  of walk, run, turn, sit down, stand up, jump.
+- Known small: head turn as she sits after a walk 77 to 106 rad/s2 (limit
+  250); wind-up bump 68 m/s2; mantel touch-down ~80 for two frames (impact).
 
-## Notes
-- Deploy queue: twice today a run sat "queued" with no jobs for 40+
-  minutes. A fresh dispatch of "Deploy site" on the preview branch started
-  at once. A failed `deploy-pages` step ("No artifacts named github-pages")
-  was a GitHub glitch; dispatch again.
-- Undo for 613: roll `main` back to `cb3e871` (force push, ask first).
+## Files to look at first
+`docs/phases/13-longhair-motion.md` (end), `docs/QA.md` (`smooth.mjs`,
+`gait-chart.mjs`; run one at a time).
