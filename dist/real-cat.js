@@ -1088,6 +1088,24 @@ export class RealCat {
   }
 
   // Tail: each segment is aimed along a smooth curve behind the cat.
+  // The tail has weight: it trails behind a turn and droops as she rises
+  // (lifts as she drops), then swings back and settles, more at the tip.
+  // A spring (a little bouncy) on her turning and her hips' rise and fall.
+  tailLag(t) {
+    const L = this.lag ||= {t, yaw: 0, vyaw: 0, pitch: 0, vpitch: 0, h: null, y: 0};
+    const dt = Math.min(.05, t - L.t), h = this.root.rotation.y, y = this.bones.hips.getWorldPosition(_v).y;
+    L.t = t;
+    if (!(dt > 0) || L.h === null) { L.h = h; L.y = y; return L; }
+    let dh = h - L.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    const dy = y - L.y; L.h = h; L.y = y;
+    // (A teleport or a room change is not a turn or a fall.)
+    const turn = Math.abs(dh) > .5 ? 0 : dh / dt, rise = Math.abs(dy) > .4 ? 0 : dy / dt;
+    const w = 9, z = .45, spring = (x, v, goal) => v + (w * w * (goal - x) - 2 * z * w * v) * dt;
+    L.vyaw = spring(L.yaw, L.vyaw, clamp(turn * .22, -.7, .7)); L.yaw += L.vyaw * dt;
+    L.vpitch = spring(L.pitch, L.vpitch, clamp(-rise * .1, -.45, .45)); L.pitch += L.vpitch * dt;
+    return L;
+  }
+
   poseTail(t, tail) {
     const P = this.pose, B = this.bones;
     let parentQ = _pq.identity();
@@ -1096,11 +1114,12 @@ export class RealCat {
     const up = this.tailUp || 0;
     let pitch = P.tailLift + (1.3 - P.tailLift) * up, yaw = 0;
     const curl = P.tailCurl + (-.16 - P.tailCurl) * up, side = P.tailSide * (1 - up);
+    const lag = this.tailLag(t);
     for (let i = 0; i < 8; i++) {
       const k = i / 7;
       const sway = Math.sin(t * tail.speed * 2 - i * .55) * tail.amp * (.25 + k) * .35 * (1 - up * .7) + up * Math.sin(t * 24 - i) * .02 * k;
-      yaw += (i === 0 ? 0 : side * .14) + sway;
-      if (i > 0) pitch += curl * (.4 + k);
+      yaw += (i === 0 ? 0 : side * .14) + sway + lag.yaw * k / 4;
+      if (i > 0) pitch += curl * (.4 + k) + lag.pitch * k / 4;
       // Direction in the hips' frame: straight back is -z, rotated by pitch/yaw.
       _v.set(0, 0, -1).applyAxisAngle(_x, pitch).applyAxisAngle(_y, -yaw);
       // Carry the parent's rotation along, then bend by the smallest arc, so

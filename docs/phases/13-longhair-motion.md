@@ -138,5 +138,9 @@ within the `docs/QA.md` targets; the first Mochi's numbers unchanged.
   s after a landing. Head sway +-.7 cm (both cats); walk and sit down, head
   worst 41 to 18 m/s2. Head turn as she sits after a walk 77 to 106 rad/s2
   (limit 250).
-- Next: Merlin's phone numbers (`?fps`), the tail lag, then the behaviour
-  list (step 6).
+- Tail: it was a wave fixed to her hips. Now it has weight (`tailLag`,
+  `real-cat.js`): a slightly bouncy spring on her turning and her hips'
+  rise and fall; the tip trails a turn by up to about 30 degrees (walk and
+  run), droops as she jumps up and lifts on the way down (about 30 degrees).
+  Side views barely show it; seen from behind or above.
+- Next: Merlin's phone numbers (`?fps`), then the behaviour list (step 6).
