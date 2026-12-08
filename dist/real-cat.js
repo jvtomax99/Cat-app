@@ -1093,9 +1093,11 @@ export class RealCat {
   // A spring (a little bouncy) on her turning and her hips' rise and fall.
   tailLag(t) {
     const L = this.lag ||= {t, yaw: 0, vyaw: 0, pitch: 0, vpitch: 0, h: null, y: 0};
-    const dt = Math.min(.05, t - L.t), h = this.root.rotation.y, y = this.bones.hips.getWorldPosition(_v).y;
+    const gap = t - L.t, dt = Math.min(.05, gap), h = this.root.rotation.y, y = this.bones.hips.getWorldPosition(_v).y;
     L.t = t;
-    if (!(dt > 0) || L.h === null) { L.h = h; L.y = y; return L; }
+    // (After a hitch or a hidden tab, start again from here: a long gap's
+    // whole turn or drop is not one flick.)
+    if (!(dt > 0) || gap > .1 || L.h === null) { L.h = h; L.y = y; return L; }
     let dh = h - L.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     const dy = y - L.y; L.h = h; L.y = y;
     // (A teleport or a room change is not a turn or a fall.)

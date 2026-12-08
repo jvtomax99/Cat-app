@@ -492,9 +492,11 @@ export class MotionCat {
     this.headSideAvg = damp(this.headSideAvg ?? rig.headX0 ?? 0, rig.headX0 ?? 0, 1.5, dt);
     // The tail streams out behind at a run, nearly level; it follows the
     // hips' rise and fall a beat late, and swings wide of a turn, left
-    // behind (walking too, a little).
+    // behind. (Walking, the tail's own spring in real-cat.js does the
+    // trailing; at a run this adds to it, capped so the two together stay
+    // within what this alone reached before, about 1.3.)
     const stream = Math.max(rw, tw * .35);
-    this.tailLag = damp(this.tailLag || 0, clamp(this.yawRate * .3, -1.3, 1.3) * Math.max(stream, ww * .4), 5, dt);
+    this.tailLag = damp(this.tailLag || 0, clamp(this.yawRate * .3, -.6, .6) * stream, 5, dt);
     this.tailBob = damp(this.tailBob || 0, -rw * (.1 * saw + .06 * flex), 10, dt);
     const state = {
       pelvis,

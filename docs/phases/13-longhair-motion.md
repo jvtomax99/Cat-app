@@ -140,7 +140,12 @@ within the `docs/QA.md` targets; the first Mochi's numbers unchanged.
   (limit 250).
 - Tail: it was a wave fixed to her hips. Now it has weight (`tailLag`,
   `real-cat.js`): a slightly bouncy spring on her turning and her hips'
-  rise and fall; the tip trails a turn by up to about 30 degrees (walk and
-  run), droops as she jumps up and lifts on the way down (about 30 degrees).
+  rise and fall; the tip trails a turn by up to about 15 degrees walking,
+  19 running (reviewer: the old turn lag counted turns twice; now walking
+  uses the spring alone, the run's extra is capped at .6; was 21 and 26), droops as she jumps up and lifts on the way down (about 30 degrees).
   Side views barely show it; seen from behind or above.
 - Next: Merlin's phone numbers (`?fps`), then the behaviour list (step 6).
+- Reviewer check (3b769f1..6ac01c0): nothing serious. Fixed: turns counted
+  twice in the tail (above); after a hitch or a hidden tab the tail spring
+  starts again instead of one flick. Beg checked in the app: raised paws
+  clear of her chest with `sitBack`.
