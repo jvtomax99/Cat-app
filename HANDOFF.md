@@ -4,8 +4,8 @@
 Phase 14b, "Long-haired Mochi moves like a cat" (`docs/phases/13-longhair-motion.md`,
 ROADMAP row 14b). Five changes are on preview build 619 (`6ac01c0`), none live.
 
-Reviewer check done; fixes in `8a39dd4`, on preview build 621. Next step:
-Merlin's "Go live" for `8a39dd4` (asked 2026-12-08).
+Live as build 621 (`8a39dd4`, 2026-12-08). Next step: Merlin's ?fps phone
+numbers, then the behaviour list (brief step 6).
 
 ## Done (commits on the preview branch)
 - `85a0406` Crouch 15 cm deep (was 7, looked like standing). Both cats.
@@ -20,7 +20,6 @@ Merlin's "Go live" for `8a39dd4` (asked 2026-12-08).
 Numbers for each: the "Phase 14b" notes at the end of the phase brief.
 
 ## Left
-- Go live for `8a39dd4`.
 - Merlin's phone numbers from `?fps` (asked twice, not yet sent).
 - Behaviour list (brief step 6), then phase Done-when: Merlin watches clips
   of walk, run, turn, sit down, stand up, jump.
