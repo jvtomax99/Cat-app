@@ -144,7 +144,10 @@ within the `docs/QA.md` targets; the first Mochi's numbers unchanged.
   19 running (reviewer: the old turn lag counted turns twice; now walking
   uses the spring alone, the run's extra is capped at .6; was 21 and 26), droops as she jumps up and lifts on the way down (about 30 degrees).
   Side views barely show it; seen from behind or above.
-- Next: Merlin's phone numbers (`?fps`), then the behaviour list (step 6).
+- Merlin's phone (`?fps`, 2026-12-09, iPhone, Low Power Mode on: yellow
+  battery): 30 fps, slowest frame 41 to 54 ms, quality had stepped down to 2
+  and 3 (fur 6 layers, not 9). Low Power Mode caps Safari at 30 fps, so this
+  is a ceiling, not the app's speed. Next: the behaviour list (step 6).
 - Reviewer check (3b769f1..6ac01c0): nothing serious. Fixed: turns counted
   twice in the tail (above); after a hitch or a hidden tab the tail spring
   starts again instead of one flick. Beg checked in the app: raised paws

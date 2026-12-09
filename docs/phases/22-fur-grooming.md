@@ -1,0 +1,52 @@
+# Phase 22: Mochi's coat, groomed
+
+Merlin 2026-12-09, with two phone screenshots (side, walking away; front
+three-quarter), at 30 fps, quality 2 and 3, fur 6 layers.
+
+## What he asked
+Refine her existing fur; keep face, markings, cream coat, dark tail, white
+paws. A real long-haired colourpoint cat as the grooming reference.
+1. **Tail first.** The underside breaks into scattered dark dots on the pale
+   floor. A full, continuous centre; overlapping tufts from the base that
+   follow the curve and sweep to the tip; a few tapered hairs soften the
+   outline. Still a plume when it bends or moves.
+2. **Each part its own direction and length.** Muzzle and paws short and
+   smooth; cheeks swept out and a little down; chest ruff in longer soft
+   sections; close along the back; swept back and down over the ribs; a
+   little longer at belly and hindquarters. Chest and front legs still
+   separate.
+3. **Groups before strands** at phone size: less grain on the cream flank,
+   subtle shading where tufts overlap, broad soft highlights along the coat.
+   Same colours.
+4. **Budget**: 30 fps as on his phone.
+5. **Proof**: before/after from the same front and side angles, same zoom and
+   render size; a short clip walking and turning in front of the bright
+   window.
+
+## How the fur works now (read first)
+`dist/real-cat.js`: shell fur, `addFur` (instanced layers, 20 on a computer,
+9 on a phone, fewer when the quality steps down: `furLayers`), lengths and
+comb direction per body part in `furLengthsLonghair` (`FUR_LONGHAIR`), the
+strands in the fragment shader (`furFragmentLong`, cells stretched along the
+comb by `furStretch`, `furFar` gathers cells into locks from further off).
+Quality steps: `app.js` "Quality" (`?q=0..3` fixes it).
+
+## Likely causes, to check
+- Tail dots: at 6 to 9 layers the plume (.14 long) has its layers far apart;
+  the underside hairs, seen against the floor, are separate strokes with
+  gaps. A solid core (inner layers mostly filled on the tail, thinning
+  outward) and wider strokes on the tail should close it.
+- Grain on the flank: per-hair brightness jitter and root shading at a pixel
+  wide; more weight on lock-level (tuft) shading, less per hair.
+- Tufts: comb direction already per part; add clumping (hairs in a tuft
+  lean to its centre, tuft-level shade) in shader, no new geometry.
+
+## Done when
+Merlin, on his phone, sees a tail with a solid centre and no dots, a coat
+that reads as soft groups not grain, ruff and legs separate, at the same
+fps as before (`?fps`, Low Power Mode off and on). Before/after stills
+(front, side) and a walk-and-turn clip at the window.
+
+## Not in this phase
+New model, new textures or bought assets, strand/card geometry (unless
+shell fur can't close the tail; then ask first, it costs frames).

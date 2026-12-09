@@ -1,31 +1,21 @@
-# Handoff (2026-12-08)
+# Handoff (2026-12-09)
 
 ## Goal and next step
-Phase 14b, "Long-haired Mochi moves like a cat" (`docs/phases/13-longhair-motion.md`,
-ROADMAP row 14b). Five changes are on preview build 619 (`6ac01c0`), none live.
+Phase 22, Mochi's coat groomed (`docs/phases/22-fur-grooming.md`: Merlin's
+whole request, how the fur works, likely causes, Done when). Start with the
+tail. First step: before stills (front, side, same size) and a walk-and-turn
+clip at the study window, at phone fur (`?fur=phone`) and at 6 layers (his
+phone's quality 2/3), so after-shots match.
 
-Live as build 621 (`8a39dd4`, 2026-12-08). Next step: Merlin's ?fps phone
-numbers, then the behaviour list (brief step 6).
-
-## Done (commits on the preview branch)
-- `85a0406` Crouch 15 cm deep (was 7, looked like standing). Both cats.
-- `1df83ca` Sit: front paws back under her chest (`sitBack`, from body
-  length; 0 on the first Mochi).
-- `9f9cbdf` No 7 mm body hop when she stops walking (`wwE`, worked out
-  before the pose); a new pose carries on the body's speed (`v0`, `chV`).
-- `8ff5cc8` Head steady while walking (`headSide` in `motion.js`), sway
-  +-2.1 to +-0.7 cm, off for .6 s after a landing.
-- `6ac01c0` Tail lag (`tailLag` in `real-cat.js`): spring on turning and
-  the hips' rise and fall.
-Numbers for each: the "Phase 14b" notes at the end of the phase brief.
+## Done
+- Phase 14b motion live as build 621 (`8a39dd4`), MILESTONES row added.
+- Merlin's `?fps` numbers recorded in the 14b notes (Low Power Mode on).
 
 ## Left
-- Merlin's phone numbers from `?fps` (asked twice, not yet sent).
-- Behaviour list (brief step 6), then phase Done-when: Merlin watches clips
-  of walk, run, turn, sit down, stand up, jump.
-- Known small: head turn as she sits after a walk 77 to 106 rad/s2 (limit
-  250); wind-up bump 68 m/s2; mantel touch-down ~80 for two frames (impact).
+- Phase 14b: behaviour list (brief step 6), then its Done-when clips.
+- Ask Merlin to look again with Low Power Mode off (and `?q=0` once, the
+  quality step is kept a day), so he judges the fur at 9 layers, not 6.
 
 ## Files to look at first
-`docs/phases/13-longhair-motion.md` (end), `docs/QA.md` (`smooth.mjs`,
-`gait-chart.mjs`; run one at a time).
+`docs/phases/22-fur-grooming.md`, `dist/real-cat.js` (`addFur`,
+`furLengthsLonghair`), `docs/QA.md` (`clip.mjs`, `rig-shots.mjs --fur`).
