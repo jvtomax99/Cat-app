@@ -723,13 +723,33 @@ export class RealCat {
           vec3 furF = fract(furG) - 0.5 - (vec3(furHash3(furCell + 7.1), furHash3(furCell + 3.3), furHash3(furCell + 5.7)) - 0.5) * 0.4;
           // Hairs of different lengths; in locks, so the coat lies in layers.
           float furH = mix(0.45, 1.0, furSeed) * mix(0.7, 1.0, furHash3(floor(furG / vec3(5.0, 5.0, 5.0)) + 11.0));
-          if (vLayer > furH) discard;
           float furAlong = dot(furF, furDn), furAcross = length(furF - furDn * furAlong);
+          // Her plume (phase 22). Hair by hair, the tail's few, far-apart
+          // layers left each hair's strokes apart: dots, worst underneath
+          // against a pale floor. So the tail is groomed in tufts: the inner
+          // layers are filled (a solid centre), and above them the hair is
+          // gathered into overlapping locks, each lying on the next toward
+          // the tip and narrowing to a point; only a lock's last stretch
+          // breaks into single hairs. furTuft: 0 at a lock's point, up to 1 deep inside it.
+          float furTuft = -1.0, furLock = 0.0;
+          if (smoothstep(0.3, 0.7, vTail) * smoothstep(0.045, 0.075, vFurLen) > furSeed) { // (not where it leaves her rump: short fur there, as it was)
+            vec3 furTg = (vBind + furDn * dot(vBind, furDn) * (1.0 / 3.5 - 1.0)) * 90.0;
+            vec3 furTw = fwidth(furTg);
+            vec3 furTc = floor(furTg);
+            vec3 furTf = fract(furTg) - 0.5 - (vec3(furHash3(furTc + 2.3), furHash3(furTc + 4.1), furHash3(furTc + 6.7)) - 0.5) * 0.4;
+            float furTa = dot(furTf, furDn);
+            furLock = length(furTf - furDn * furTa);
+            float furTop = mix(0.62, 1.0, furHash3(furTc + 8.9)) * (0.7 + 0.3 * smoothstep(-0.5, 0.45, furTa)) * (1.0 - smoothstep(0.1, 0.66, furLock));
+            // (From far off the locks are smaller than a pixel: an even plume.)
+            furTop = mix(max(furTop, 0.45), 0.7, clamp(max(max(furTw.x, furTw.y), furTw.z) * 1.6 - 0.6, 0.0, 1.0));
+            furTuft = clamp((furTop - vLayer) / 0.4, 0.0, 1.0);
+            if (vLayer > furTop) discard;
+          } else if (vLayer > furH) discard;
           float furWide = 0.5 * (1.0 - vLayer / furH) + 0.05;
           float furCover = (1.0 - smoothstep(furWide - 0.1, furWide + 0.1, furAcross)) * (1.0 - smoothstep(0.4, 0.56, abs(furAlong)));
           // (Each hair's edge falls at its own place, so edges vary like hairs do,
           // and nothing flickers: the cut depends on the hair, not the screen.)
-          if (furCover < 0.3 + 0.35 * furHash3(furCell + 9.1)) discard;
+          if (furTuft < 0.0 ? furCover < 0.3 + 0.35 * furHash3(furCell + 9.1) : furAcross > 0.09 + 0.6 * furTuft / (0.3 + 0.7 * furHash3(furCell + 9.1))) discard; // (single hairs, finer toward a lock's point)
           // Depth: shaded at the roots, lighter at the tips; each hair its own
           // shade; and the darkest fur (her tail, mask) warms toward the
           // tips, so it reads as soft brown fur, not a black mass.
@@ -737,7 +757,9 @@ export class RealCat {
           // (Gentler from further off: hairs a pixel wide with shaded roots
           // and bright tips side by side read as a mottled, woolly coat.)
           diffuseColor.rgb *= mix(mix(0.6, 0.88, furFar), mix(1.1, 1.02, furFar), vLayer) * (1.0 + (0.2 - 0.14 * furFar) * (furHash3(furCell + 1.7) - 0.5));
-          diffuseColor.rgb += vec3(0.05, 0.03, 0.017) * vLayer * vLayer * (1.0 - smoothstep(0.03, 0.2, furLum)) * (0.6 + 0.8 * furSeed);` : `#include <map_fragment>
+          diffuseColor.rgb += vec3(0.05, 0.03, 0.017) * vLayer * vLayer * (1.0 - smoothstep(0.03, 0.2, furLum)) * (0.6 + 0.8 * furSeed);
+          // (A lock is lighter along its middle and shaded where it tucks under its neighbours.)
+          if (furTuft >= 0.0) diffuseColor.rgb *= mix(0.8, 1.12, (1.0 - smoothstep(0.08, 0.5, furLock)) * (0.4 + 0.6 * vLayer));` : `#include <map_fragment>
           if (vFurLen < 0.002) discard;
           vec2 furG = vMapUv * vec2(furDensity);
           vec2 furCell = floor(furG);
@@ -753,7 +775,7 @@ export class RealCat {
           diffuseColor.rgb += (diffuseColor.rgb * 0.7 + vec3(0.035, 0.022, 0.013)) * furRim;
           #include <lights_physical_fragment>`);
     };
-    m.customProgramCacheKey = () => long ? 'mochi-fur-long8' : 'mochi-fur';
+    m.customProgramCacheKey = () => long ? 'mochi-fur-long9' : 'mochi-fur';
     this.furUniforms = u;
     const fur = new THREE.SkinnedMesh(g, m);
     fur.frustumCulled = false;

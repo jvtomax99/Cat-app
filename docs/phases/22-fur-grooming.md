@@ -50,3 +50,25 @@ fps as before (`?fps`, Low Power Mode off and on). Before/after stills
 ## Not in this phase
 New model, new textures or bought assets, strand/card geometry (unless
 shell fur can't close the tail; then ask first, it costs frames).
+
+## Notes
+
+### Step 1, the tail (2026-12-09)
+- Before/after tool: `tools/qa/fur.mjs` (QA.md). Before set taken on build 621.
+- Cause, measured: on the tail the layers are 1.5 cm apart at 9 and 2.3 cm
+  at 6, and every hair was its own thin stroke, tapering to a twentieth of
+  its cell at the tip. In the outer layers that leaves strokes that don't
+  reach the next layer's: dots. The sag pulls the outer layers down, so it
+  shows most underneath.
+- Fix, in `furFragmentLong`'s part of `addFur` (tail only, where the fur is
+  over about 5 cm, so the rump and the tail's root are as before): the
+  inner layers (to .45 of the length) are filled, a solid centre; above
+  that the hair is gathered into locks about 1 cm wide and 4 long, each
+  lying on the next toward the tip and narrowing to a point, lighter along
+  its middle, shaded at its edges; only the last stretch of a lock breaks
+  into single hairs. No new geometry or textures.
+- Cost: one frame of the tail close up, 6 layers, on the test machine
+  (software 3D): 1305 ms after, 1320 before. Not yet read on Merlin's phone.
+- Left for the next steps: the ring of rump fur round the tail's root (it
+  was there before), points 2 and 3 of his list (each part's direction and
+  length; groups before strands on the flank).

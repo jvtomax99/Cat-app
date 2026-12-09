@@ -13,7 +13,7 @@ async function chromium() {
 }
 
 // init: [fn, arg], run in the page before the app starts (e.g. to put a save in storage).
-export async function open({seed = null, kitchen = false, night = 0, flags = '', width = 420, height = 760, quiet = true, init = null} = {}) {
+export async function open({seed = null, kitchen = false, night = 0, flags = '', width = 420, height = 760, quiet = true, init = null, dpr = 1} = {}) {
   // MOCHI=first: the first Mochi (the kitten); the app's default is the long-haired Mochi.
   if (process.env.MOCHI === 'first') flags += '&mochi=first';
   const srv = http.createServer((q, r) => {
@@ -25,7 +25,7 @@ export async function open({seed = null, kitchen = false, night = 0, flags = '',
   }).listen(0);
   const port = srv.address().port;
   const browser = await (await chromium()).launch({args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
-  const page = await browser.newPage({viewport: {width, height}});
+  const page = await browser.newPage({viewport: {width, height}, deviceScaleFactor: dpr}); // dpr: a phone's sharp screen (3)
   page.setDefaultTimeout(3600000);
   page.on('pageerror', e => console.log('pageerror', e.message));
   // Same random choices every run, so before/after numbers are comparable.
