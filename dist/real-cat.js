@@ -547,7 +547,7 @@ export class RealCat {
       // (And the groove under the collar, between tail and rump, filled out to the same cone.)
       const fill = r < most * .9 && r > .02 ? st(along, -.15, -.09) * (1 - st(along, .03, .07)) * .85 : 0;
       if (r <= most && !fill) continue;
-      const k = fill || st(w, .3, .7) * st(along, -.11, -.04) * .82, to = r + ((fill ? most * .9 : most) - r) * k;
+      const k = fill || st(w, .3, .7) * st(along, -.11, -.04) * (1 - st(along, .13, .2)) * .82, to = r + ((fill ? most * .9 : most) - r) * k;
       p.addScaledVector(q, to / r - 1); pos.setXYZ(i, p.x, p.y, p.z);
       n.fromBufferAttribute(nor, i).lerp(q.multiplyScalar(1 / r), Math.min(1, Math.abs(r - to) / .02)).normalize(); nor.setXYZ(i, n.x, n.y, n.z);
     }
@@ -644,7 +644,7 @@ export class RealCat {
         const w = sw.getComponent(i, k);
         if (w < .01) continue;
         const name = part[si.getComponent(i, k)], [L, flat, lk = 0] = coat(name);
-        l += w * L; lie += w * flat; lock[i] += w * lk;
+        l += w * L; lie += w * flat; if (name !== 'tail') lock[i] += w * lk;
         // (Her rump's cream fur sweeps toward the tail and up along it, so the two coats run on in one curve.)
         if (name !== 'tail') d.normalize().lerp(tailUp, .85 * (1 - st(p.distanceTo(tailRoot), .09, .26)) * st(p.y, .0, .12));
         sum.addScaledVector(d.normalize(), w);
@@ -661,7 +661,7 @@ export class RealCat {
       }
       len[i] = l * F.scale;
       // (Groomed in locks, see the fur's shader: the plume where it is long, and the ruff.)
-      if (tailW[i] > .3) lock[i] *= st(tailW[i], .3, .7) * st(len[i], .045, .075);
+      lock[i] += st(tailW[i], .3, .7) * st(len[i], .045, .075);
       // Lay the comb direction along the surface.
       sum.addScaledVector(n, -sum.dot(n));
       if (sum.lengthSq() > 1e-6) { sum.normalize().multiplyScalar(lie); dir[i * 3] = sum.x; dir[i * 3 + 1] = sum.y; dir[i * 3 + 2] = sum.z; }
@@ -777,9 +777,10 @@ export class RealCat {
           // the tip and narrowing to a point; only a lock's last stretch
           // breaks into single hairs. furTuft: 0 at a lock's point, up to 1 deep inside it.
           float furTuft = -1.0, furLock = 0.0;
+          // (Worked out for every pixel, not inside the test below: a slope taken inside a branch is undefined on a phone.)
+          vec3 furTg = (vBind + furDn * dot(vBind, furDn) * (1.0 / 3.5 - 1.0)) * 90.0;
+          vec3 furTw = fwidth(furTg);
           if (vLock > 0.15 + 0.7 * furSeed) { // (vLock: the plume where it is long, and her ruff)
-            vec3 furTg = (vBind + furDn * dot(vBind, furDn) * (1.0 / 3.5 - 1.0)) * 90.0;
-            vec3 furTw = fwidth(furTg);
             vec3 furTc = floor(furTg);
             vec3 furTf = fract(furTg) - 0.5 - (vec3(furHash3(furTc + 2.3), furHash3(furTc + 4.1), furHash3(furTc + 6.7)) - 0.5) * 0.4;
             float furTa = dot(furTf, furDn);
@@ -822,7 +823,7 @@ export class RealCat {
           diffuseColor.rgb += (diffuseColor.rgb * 0.7 + vec3(0.035, 0.022, 0.013)) * furRim;
           #include <lights_physical_fragment>`);
     };
-    m.customProgramCacheKey = () => long ? 'mochi-fur-long10' : 'mochi-fur';
+    m.customProgramCacheKey = () => long ? 'mochi-fur-long11' : 'mochi-fur';
     this.furUniforms = u;
     const fur = new THREE.SkinnedMesh(g, m);
     fur.frustumCulled = false;

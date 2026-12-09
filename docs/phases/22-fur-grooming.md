@@ -72,3 +72,22 @@ shell fur can't close the tail; then ask first, it costs frames).
 - Left for the next steps: the ring of rump fur round the tail's root (it
   was there before), points 2 and 3 of his list (each part's direction and
   length; groups before strands on the flank).
+
+### Step 2, Merlin's second pass (2026-12-09)
+His notes on build 625: keep the old tail's slimmer line, the new one's
+tufts along the bend; then root, plume, chest and belly.
+- Tail root: with the fur hidden (`FUR=0`) the ridge was on the model, a
+  collar 13 cm out round a 5 cm tail with a groove under it. `slimTailRoot`
+  draws it in to a cone and fills the groove at load; the skin's normal map
+  is flattened there; the band between rump and tail takes the rump's fawn
+  where the texture is dark; rump fur within about 25 cm combs toward the
+  tail. The brown marking is the texture's, untouched.
+- Plume: length builds to the middle (.5) and tapers 72% over the last
+  third; filled to .3 (was .45); most locks end low, a few run full length.
+- Locks are now a per-point value (`furLock`): the plume where long, and
+  the ruff. Shorter low behind the front leg (`tuck`), upper-arm feather
+  a third of what it was; belly fur fullest ahead of the hind leg (`belly`).
+- Reviewer caught: rump fur round the root wrongly got locks; a slope taken
+  inside a branch in the shader (could flicker on phones). Both fixed.
+- Cost, tail close up, 6 layers, same picture size, two runs each: new
+  1285 and 1516 ms, build 621 1319 and 1443 ms. Phone fps not yet read.
