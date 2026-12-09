@@ -2,7 +2,7 @@
 // run, for before/after. She walks past the study's bright window, turns and
 // comes back (same seed, same steps: the pose matches frame for frame).
 //   LAYERS=9 node tools/qa/fur.mjs     (a phone's full fur; LAYERS=6: quality 2 and 3, a less sharp picture too)
-//   OUT=qa-out/fur TAG=before  ->  <TAG>-<LAYERS>-side.png, -front.png, -front34.png, -away.png, -tail.png, -walk.mp4
+//   OUT=qa-out/fur TAG=before  ->  <TAG>-<LAYERS>-side.png, -front.png, -front34.png, -away.png, -rear.png, -root.png, -tail.png, -walk.mp4
 // A phone's screen (390 x 844, three times sharp), the app's own sharpness
 // for that quality step. CLIP=0: stills only. SEC, FPS (8 s at 20).
 // FLAGS: extra page flags. About 2 min; the clip is most of it.
@@ -17,6 +17,8 @@ await page.evaluate(() => document.querySelectorAll('body *').forEach(e => { if 
 const set = await page.evaluate(n => { const r = kitten.renderer, c = kitten.cat; if (n < c.furLook.full) { c.furLayers(n / c.furLook.full); r.setPixelRatio(1.5); }
   return {layers: c.furLook.g.instanceCount, sharp: r.getPixelRatio()}; }, LAYERS);
 console.log('fur layers', set.layers, 'sharpness', set.sharp);
+// (FUR=0: her coat hidden, the model underneath, for telling a fault in her shape from one in her fur.)
+if (process.env.FUR === '0') await page.evaluate(() => { kitten.cat.fur.visible = false; });
 const WALK = {from: [.9, -1.3], to: [-1.2, -1.3], back: [.5, -1.2]};
 await page.evaluate(W => { const B = kitten.brain, V = kitten.cat.root.position.constructor; B.mode = 'idle'; B.pos.set(W.from[0], 0, W.from[1]); B.heading = -Math.PI / 2;
   window.furGo = () => kitten.walkTo(new V(W.to[0], 0, W.to[1]), () => kitten.walkTo(new V(W.back[0], 0, W.back[1]), () => kitten.setActivity('sit', 1e9), false, true), false, true); }, WALK);
@@ -39,6 +41,9 @@ await step(Math.round(1.4 * 20));
   await still('front34', {focus: f(.05), yaw: p.h + .7, pitch: .14, dist: dist * .88});
   // (Walking away, seen from above: her tail against the pale floor, as in Merlin's screenshot.)
   await still('away', {focus: f(-.15), yaw: p.h + Math.PI - .6, pitch: .5, dist: dist * .8});
+  // (From straight behind and a little above: where her tail leaves her rump, and the plume against the floor.)
+  await still('rear', {focus: f(-.25), yaw: p.h + Math.PI, pitch: .68, dist: dist * .6});
+  await still('root', {focus: f(-.3), yaw: p.h + Math.PI + .35, pitch: .3, dist: dist * .3});
   await still('tail', {focus: f(-.42), yaw: p.h + Math.PI / 2 + .5, pitch: .55, dist: dist * .48});
 }
 if (process.env.CLIP !== '0') {

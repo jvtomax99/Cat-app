@@ -260,6 +260,7 @@ const furFragmentLong = /* glsl */`
 uniform float furStretch;
 varying vec3 vFurDir;
 varying float vTail;
+varying float vLock;
 float furHash3(vec3 p) {
   p = fract(p * .1031);
   p += dot(p, p.zyx + 31.32);
@@ -492,6 +493,7 @@ export class RealCat {
     }
     const size = new Map();
     for (let i = 0; i < N; i++) { const r = find(weld[i]); size.set(r, (size.get(r) || 0) + 1); }
+    if (this.longhair) this.slimTailRoot(geometry, names);
     if (this.longhair) { this.furInput = {geometry, names, loose: Uint8Array.from({length: N}, (_, i) => size.get(find(weld[i])) < 2000 ? 1 : 0)}; return this.furLengthsLonghair(); }
     const eyes = [FACE.eyeR, FACE.eyeL];
     const p = new THREE.Vector3();
@@ -523,6 +525,35 @@ export class RealCat {
     geometry.setAttribute('furLen', new THREE.BufferAttribute(len, 1));
   }
 
+  // Where her tail leaves her rump the model flares into a collar, a ledge
+  // 13 cm out round a tail 5 cm thick (the root of the club it was), which
+  // showed from behind as a dark ridge across her, fur or no fur (phase 22).
+  // Drawn in to an even cone from her rump into the tail; her markings are
+  // in the texture and stay where they are.
+  slimTailRoot(geometry, names) {
+    const pos = geometry.attributes.position, nor = geometry.attributes.normal, si = geometry.attributes.skinIndex, sw = geometry.attributes.skinWeight;
+    const isTail = names.map(n => n.startsWith('tail')), A = BONES2.tail0[1], B = BONES2.tail1[1], C = BONES2.tail2[1];
+    const p = new THREE.Vector3(), q = new THREE.Vector3(), ab = new THREE.Vector3(), n = new THREE.Vector3(), st = THREE.MathUtils.smoothstep;
+    const L0 = A.distanceTo(B);
+    for (let i = 0; i < pos.count; i++) {
+      let w = 0; for (let k = 0; k < 4; k++) if (isTail[si.getComponent(i, k)]) w += sw.getComponent(i, k);
+      p.fromBufferAttribute(pos, i);
+      if (w < .3 && p.distanceToSquared(B) > .0625) continue;
+      // (Along the tail's first two bones: s from its root, r out from its middle.)
+      let s = q.subVectors(p, A).dot(ab.subVectors(B, A)) / (L0 * L0), base = A, at = 0;
+      if (s > 1) { const t = q.subVectors(p, B).dot(ab.subVectors(C, B)) / ab.lengthSq(); if (t > 1.2) continue; base = B; s = Math.max(0, t); at = L0; }
+      const len = ab.length(); q.subVectors(p, base).addScaledVector(ab, -s);
+      const r = q.length(), along = at + s * len, most = .058 + .05 * (1 - st(along, -.04, .11)) + .7 * Math.max(0, -.04 - along); // (wider below the root, where it runs into her rump)
+      // (And the groove under the collar, between tail and rump, filled out to the same cone.)
+      const fill = r < most * .9 && r > .02 ? st(along, -.15, -.09) * (1 - st(along, .03, .07)) * .85 : 0;
+      if (r <= most && !fill) continue;
+      const k = fill || st(w, .3, .7) * st(along, -.11, -.04) * .82, to = r + ((fill ? most * .9 : most) - r) * k;
+      p.addScaledVector(q, to / r - 1); pos.setXYZ(i, p.x, p.y, p.z);
+      n.fromBufferAttribute(nor, i).lerp(q.multiplyScalar(1 / r), Math.min(1, Math.abs(r - to) / .02)).normalize(); nor.setXYZ(i, n.x, n.y, n.z);
+    }
+    pos.needsUpdate = nor.needsUpdate = true;
+  }
+
   // The long-haired Mochi's coat. Her body parts come from her own skin
   // weights (which bones move a point), so the regions follow her anatomy and
   // blend where the weights blend. Each part has a length and a comb
@@ -535,7 +566,8 @@ export class RealCat {
     const {geometry, names, loose} = this.furInput, F = FUR_LONGHAIR;
     const pos = geometry.attributes.position, nor = geometry.attributes.normal, N = pos.count;
     const si = geometry.attributes.skinIndex, sw = geometry.attributes.skinWeight;
-    const len = new Float32Array(N), dir = new Float32Array(N * 3), tailW = new Float32Array(N);
+    const len = new Float32Array(N), dir = new Float32Array(N * 3), tailW = new Float32Array(N), lock = new Float32Array(N);
+    const tailRoot = BONES2.tail1[1], tailUp = new THREE.Vector3().subVectors(BONES2.tail2[1], BONES2.tail0[1]).normalize();
     const part = names.map(n => n.startsWith('tail') ? 'tail' : n.startsWith('ear') ? (n.endsWith('R') ? 'earR' : 'earL') : n === 'head' || n === 'jaw' ? 'head'
       : n === 'neck' || n === 'chest' || n.startsWith('scapula') ? 'chest' : n.startsWith('shoulder') ? 'armUp' : n.startsWith('elbow') ? 'armLow'
       : n.startsWith('wrist') ? 'paw' : /^(thigh|hip)/.test(n) ? 'haunch' : n.startsWith('knee') ? 'shin' : n.startsWith('hock') ? 'hock' : 'body');
@@ -546,13 +578,17 @@ export class RealCat {
     // One part's length, comb direction (into d) and lie for this point.
     const coat = name => {
       const back = st(-n.z, .1, .6), under = st(-n.y, .2, .7), ax = Math.abs(p.x);
+      // (Phase 22. Short just behind the front leg, low on her side, so the leg's
+      // outline shows as she steps forward; the belly's long fur further back,
+      // fullest ahead of the hind leg and tapering into it.)
+      const tuck = 1 - .62 * st(p.z, .12, .27) * (1 - st(p.y, -.14, .02)), belly = (.35 + .9 * (1 - st(p.z, -.02, .2))) * (1 - .65 * (1 - st(p.z, -.26, -.1)));
       switch (name) {
-        case 'body': d.set(0, -.5, -1); return [F.body + (F.belly - F.body) * under, .86 - .3 * under];
+        case 'body': d.set(0, -.5, -1); return [(F.body + (F.belly - F.body) * under * belly) * tuck, .86 - .3 * under];
         case 'chest': {
           // The ruff: the front and sides of the neck and chest, under the chin, down to the forelegs.
           const ruff = st(p.z, .28, .46) * (1 - st(p.y, .14, .3)), bib = ruff * st(n.z, -.2, .5);
           d.set(p.x * 2.2 * ruff, -1, -.9 + 1.05 * ruff);
-          return [F.body + (F.ruff - F.body) * ruff + (F.belly - F.body) * under * (1 - ruff) + F.bib * bib, .8 - .25 * ruff];
+          return [(F.body + (F.ruff - F.body) * ruff + (F.belly - F.body) * under * belly * (1 - ruff) + F.bib * bib) * (1 - (1 - tuck) * (1 - ruff)), .8 - .25 * ruff, ruff];
         }
         case 'head': {
           // Short on the muzzle, longer toward the skull; the cheeks grow into the ruff.
@@ -566,7 +602,7 @@ export class RealCat {
           d.subVectors(tip, base);
           return [F.ear + (F.earTuft - F.ear) * (1 - st(p.distanceTo(tip), .015, .06)), .8];
         }
-        case 'armUp': d.set(0, -1, -.3); return [F.armUp + F.feather * back, .75];
+        case 'armUp': d.set(0, -1, -.3); return [F.armUp + F.feather * back * .35, .78];
         case 'armLow': d.set(0, -1, -.15); return [F.armLow + F.feather * .6 * back, .85];
         case 'haunch': {
           // Britches: the long fur down the back of the thighs.
@@ -592,7 +628,9 @@ export class RealCat {
           // (Laid well over, .88: stood half out from the tail, .5, the hairs
           // pointed every way round it, a bottle brush. Shorter where the tail
           // leaves her rump, so the two coats meet, and toward the tip.)
-          return [F.plume * (.3 + .7 * st(along, 0, .38)) * (1 - .3 * st(along, .75, 1)), .84];
+          // (Phase 22: the fullness builds through the middle and tapers over the
+          // last third into a soft, round tip; at .7 of its length to the end it was a bulb.)
+          return [F.plume * (.28 + .72 * st(along, .02, .5)) * (1 - .72 * st(along, .6, 1)), .84, 1];
         }
       }
       return [0, 0];
@@ -605,8 +643,11 @@ export class RealCat {
       for (let k = 0; k < 4; k++) {
         const w = sw.getComponent(i, k);
         if (w < .01) continue;
-        const name = part[si.getComponent(i, k)], [L, flat] = coat(name);
-        l += w * L; lie += w * flat; sum.addScaledVector(d.normalize(), w);
+        const name = part[si.getComponent(i, k)], [L, flat, lk = 0] = coat(name);
+        l += w * L; lie += w * flat; lock[i] += w * lk;
+        // (Her rump's cream fur sweeps toward the tail and up along it, so the two coats run on in one curve.)
+        if (name !== 'tail') d.normalize().lerp(tailUp, .85 * (1 - st(p.distanceTo(tailRoot), .09, .26)) * st(p.y, .0, .12));
+        sum.addScaledVector(d.normalize(), w);
         if (name === 'tail') tailW[i] += w;
       }
       // Bare: the eyes, the nose leather, the lips.
@@ -619,6 +660,8 @@ export class RealCat {
         l *= st(Math.hypot((p.x - FACE.mouth.x) / .035, (p.y - FACE.mouth.y) / .014), .8, 1.4);
       }
       len[i] = l * F.scale;
+      // (Groomed in locks, see the fur's shader: the plume where it is long, and the ruff.)
+      if (tailW[i] > .3) lock[i] *= st(tailW[i], .3, .7) * st(len[i], .045, .075);
       // Lay the comb direction along the surface.
       sum.addScaledVector(n, -sum.dot(n));
       if (sum.lengthSq() > 1e-6) { sum.normalize().multiplyScalar(lie); dir[i * 3] = sum.x; dir[i * 3 + 1] = sum.y; dir[i * 3 + 2] = sum.z; }
@@ -629,10 +672,11 @@ export class RealCat {
     for (let i = 0; i < N; i++) if (loose[i]) { let w = 0; for (let k = 0; k < 4; k++) if (part[si.getComponent(i, k)] === 'tail') w += sw.getComponent(i, k); tailW[i] = w; }
     {
       const rootAt = BONES2.tail1[1], q = new THREE.Vector3();
-      for (let i = 0; i < N; i++) { const d = q.fromBufferAttribute(pos, i).distanceTo(rootAt), near = 1 - st(d, .1, .19); if (near > 0 && tailW[i] < .5) tailW[i] = tailW[i] > .02 ? tailW[i] * (1 - near) : -near; }
+      for (let i = 0; i < N; i++) { const d = q.fromBufferAttribute(pos, i).distanceTo(rootAt), near = 1 - st(d, .1, .19); if (near > 0 && tailW[i] < .5) tailW[i] = tailW[i] > .3 ? tailW[i] : -near * (1 - tailW[i] / .3); } // (phase 22: the band between rump and tail too; left as the texture has it, it was a dark line under her tail, the shade of the collar that was there)
     }
     geometry.setAttribute('furTail', new THREE.BufferAttribute(tailW, 1));
-    if (this.fur) for (const k of ['furLen', 'furDir', 'furTail']) this.fur.geometry.setAttribute(k, geometry.attributes[k]);
+    geometry.setAttribute('furLock', new THREE.BufferAttribute(lock, 1));
+    if (this.fur) for (const k of ['furLen', 'furDir', 'furTail', 'furLock']) this.fur.geometry.setAttribute(k, geometry.attributes[k]);
   }
 
   patchSkin(material) {
@@ -649,10 +693,10 @@ export class RealCat {
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.2, eyeMask);')
         // The model's normal map still holds the sculpted socket of the
         // original open eye; under the lid fur it would draw a ring.
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nvec3 lidBaseNormal = normal;')
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, lidBaseNormal, lidMask));');
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nvec3 lidBaseNormal = normal;\n' + (this.longhair ? `float tailRootMask = 1.0 - smoothstep(0.1, 0.2, distance(vBind, vec3(${BONES2.tail1[1].toArray().map(v => v.toFixed(3)).join(', ')}))); // (the model's normal map still holds the collar that was round her tail's root)` : 'float tailRootMask = 0.0;'))
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, lidBaseNormal, max(lidMask, tailRootMask)));');
     };
-    material.customProgramCacheKey = () => 'mochi-skin3';
+    material.customProgramCacheKey = () => this.longhair ? 'mochi-skin4' : 'mochi-skin3';
     material.needsUpdate = true;
   }
 
@@ -684,7 +728,7 @@ export class RealCat {
     m.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\n' + skinVertexHead + furVertex + (long ? 'attribute vec3 furDir;\nvarying vec3 vFurDir;\n' : ''))
+        .replace('#include <common>', '#include <common>\n' + skinVertexHead + furVertex + (long ? 'attribute vec3 furDir;\nattribute float furLock;\nvarying vec3 vFurDir;\nvarying float vLock;\n' : ''))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\nvFurLen = furLen;\nvTail = furTail;\nvLayer = (float(gl_InstanceID) + 1.0) / furShells;')
         .replace('#include <skinning_vertex>', long ? `#include <skinning_vertex>
           // Each hair leaves the skin along the normal, then bends over into
@@ -695,6 +739,7 @@ export class RealCat {
           vec3 furTuft = vec3(sin(position.y * 83.0 + position.z * 61.0) + .6 * sin(position.x * 190.0 + position.y * 170.0), sin(position.z * 71.0 + position.x * 97.0) + .6 * sin(position.y * 210.0 + position.z * 150.0), sin(position.x * 89.0 + position.y * 67.0) + .6 * sin(position.z * 180.0 + position.x * 230.0));
           vec3 furD = (skinMatrix * vec4(furDir + furTuft * 0.11 * furLie, 0.0)).xyz;
           vFurDir = furDir;
+          vLock = furLock;
           transformed += furLen * (furN * (vLayer - 0.5 * furLie * vLayer * vLayer) + furD * (0.5 * vLayer + 0.5 * vLayer * vLayer) + vec3(0.0, -0.2, 0.0) * vLayer * vLayer);` : `#include <skinning_vertex>
           vec3 furN = normalize(objectNormal);
           transformed += furN * vLayer * furLen + vec3(0.0, -1.0, -0.4) * vLayer * vLayer * furLen * 0.6;`);
@@ -732,16 +777,18 @@ export class RealCat {
           // the tip and narrowing to a point; only a lock's last stretch
           // breaks into single hairs. furTuft: 0 at a lock's point, up to 1 deep inside it.
           float furTuft = -1.0, furLock = 0.0;
-          if (smoothstep(0.3, 0.7, vTail) * smoothstep(0.045, 0.075, vFurLen) > furSeed) { // (not where it leaves her rump: short fur there, as it was)
+          if (vLock > 0.15 + 0.7 * furSeed) { // (vLock: the plume where it is long, and her ruff)
             vec3 furTg = (vBind + furDn * dot(vBind, furDn) * (1.0 / 3.5 - 1.0)) * 90.0;
             vec3 furTw = fwidth(furTg);
             vec3 furTc = floor(furTg);
             vec3 furTf = fract(furTg) - 0.5 - (vec3(furHash3(furTc + 2.3), furHash3(furTc + 4.1), furHash3(furTc + 6.7)) - 0.5) * 0.4;
             float furTa = dot(furTf, furDn);
             furLock = length(furTf - furDn * furTa);
-            float furTop = mix(0.62, 1.0, furHash3(furTc + 8.9)) * (0.7 + 0.3 * smoothstep(-0.5, 0.45, furTa)) * (1.0 - smoothstep(0.1, 0.66, furLock));
+            float furTh = furHash3(furTc + 8.9);
+            // (Most locks end low, a few run the whole length and break the outline.)
+            float furTop = mix(0.42, 1.0, furTh * furTh) * (0.7 + 0.3 * smoothstep(-0.5, 0.45, furTa)) * (1.0 - smoothstep(0.1, 0.66, furLock));
             // (From far off the locks are smaller than a pixel: an even plume.)
-            furTop = mix(max(furTop, 0.45), 0.7, clamp(max(max(furTw.x, furTw.y), furTw.z) * 1.6 - 0.6, 0.0, 1.0));
+            furTop = mix(max(furTop, 0.3), 0.55, clamp(max(max(furTw.x, furTw.y), furTw.z) * 1.6 - 0.6, 0.0, 1.0));
             furTuft = clamp((furTop - vLayer) / 0.4, 0.0, 1.0);
             if (vLayer > furTop) discard;
           } else if (vLayer > furH) discard;
@@ -756,7 +803,7 @@ export class RealCat {
           float furLum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
           // (Gentler from further off: hairs a pixel wide with shaded roots
           // and bright tips side by side read as a mottled, woolly coat.)
-          diffuseColor.rgb *= mix(mix(0.6, 0.88, furFar), mix(1.1, 1.02, furFar), vLayer) * (1.0 + (0.2 - 0.14 * furFar) * (furHash3(furCell + 1.7) - 0.5));
+          diffuseColor.rgb *= mix(mix(mix(0.6, 0.9, clamp(-vTail, 0.0, 1.0)), 0.88, furFar), mix(1.1, 1.02, furFar), vLayer) * (1.0 + (0.2 - 0.14 * furFar) * (furHash3(furCell + 1.7) - 0.5));
           diffuseColor.rgb += vec3(0.05, 0.03, 0.017) * vLayer * vLayer * (1.0 - smoothstep(0.03, 0.2, furLum)) * (0.6 + 0.8 * furSeed);
           // (A lock is lighter along its middle and shaded where it tucks under its neighbours.)
           if (furTuft >= 0.0) diffuseColor.rgb *= mix(0.8, 1.12, (1.0 - smoothstep(0.08, 0.5, furLock)) * (0.4 + 0.6 * vLayer));` : `#include <map_fragment>
@@ -775,7 +822,7 @@ export class RealCat {
           diffuseColor.rgb += (diffuseColor.rgb * 0.7 + vec3(0.035, 0.022, 0.013)) * furRim;
           #include <lights_physical_fragment>`);
     };
-    m.customProgramCacheKey = () => long ? 'mochi-fur-long9' : 'mochi-fur';
+    m.customProgramCacheKey = () => long ? 'mochi-fur-long10' : 'mochi-fur';
     this.furUniforms = u;
     const fur = new THREE.SkinnedMesh(g, m);
     fur.frustumCulled = false;
