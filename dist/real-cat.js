@@ -258,14 +258,37 @@ varying float vLayer;
 // length.
 const furFragmentLong = /* glsl */`
 uniform float furStretch;
+uniform float furSoft; // 1: hairs may be partly see-through at their edges (see addFur)
 varying vec3 vFurDir;
 varying float vTail;
 varying float vLock;
+varying vec3 vFurT;
+float furShine = 1.0; // how much light this hair takes, set per tuft
+vec3 furSlide = vec3(0.0); // nudges each tuft's highlight along its hair, so the band breaks up softly
 float furHash3(vec3 p) {
   p = fract(p * .1031);
   p += dot(p, p.zyx + 31.32);
   return fract((p.x + p.y) * p.z);
 }
+`;
+// Light on hair (phase 22). A hair is a thin cylinder: it shines in a band
+// across the coat wherever it lies at right angles to the halfway line
+// between light and eye, not in a spot as a ball does. Two bands: a narrow
+// pale one off the hair's surface, and a broad one in the hair's own colour
+// from light that has been through it. In place of three.js's own shine for
+// matte things, which cost more and showed nothing.
+const furLight = /* glsl */`
+void RE_Direct_Fur(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  float nl = dot(geometryNormal, directLight.direction);
+  reflectedLight.directDiffuse += saturate(nl) * directLight.color * BRDF_Lambert(material.diffuseColor);
+  float th = dot(normalize(vFurT + furSlide), normalize(directLight.direction + geometryViewDir));
+  float across = max(0.0, 1.0 - th * th);
+  float a4 = across * across; a4 *= a4;
+  float a16 = a4 * a4; a16 *= a16;
+  reflectedLight.directSpecular += directLight.color * smoothstep(-0.05, 0.5, nl) * furShine * (0.45 * a4 * material.diffuseColor + 0.07 * a16 * a4);
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Fur
 `;
 const furFragment = /* glsl */`
 uniform float furDensity;
@@ -588,7 +611,7 @@ export class RealCat {
           // The ruff: the front and sides of the neck and chest, under the chin, down to the forelegs.
           const ruff = st(p.z, .28, .46) * (1 - st(p.y, .14, .3)), bib = ruff * st(n.z, -.2, .5);
           d.set(p.x * 2.2 * ruff, -1, -.9 + 1.05 * ruff);
-          return [(F.body + (F.ruff - F.body) * ruff + (F.belly - F.body) * under * belly * (1 - ruff) + F.bib * bib) * (1 - (1 - tuck) * (1 - ruff)), .8 - .25 * ruff, ruff];
+          return [(F.body + (F.ruff - F.body) * ruff + (F.belly - F.body) * under * belly * (1 - ruff) + F.bib * bib) * (1 - (1 - tuck) * (1 - ruff)), .8 - .25 * ruff];
         }
         case 'head': {
           // Short on the muzzle, longer toward the skull; the cheeks grow into the ruff.
@@ -660,7 +683,7 @@ export class RealCat {
         l *= st(Math.hypot((p.x - FACE.mouth.x) / .035, (p.y - FACE.mouth.y) / .014), .8, 1.4);
       }
       len[i] = l * F.scale;
-      // (Groomed in locks, see the fur's shader: the plume where it is long, and the ruff.)
+      // (Groomed in locks, see the fur's shader: the plume where it is long.)
       lock[i] += st(tailW[i], .3, .7) * st(len[i], .045, .075);
       // Lay the comb direction along the surface.
       sum.addScaledVector(n, -sum.dot(n));
@@ -722,13 +745,13 @@ export class RealCat {
     g.setIndex(skinned.geometry.index);
     g.instanceCount = shells;
     // (Long coat: cells per model unit, about 2.3 mm across in the room, and how far they're drawn out along the hair: further with fewer layers.)
-    const u = {furShells: {value: shells}, furDensity: {value: long ? 410 : 380}, furStretch: {value: coarse ? 9 : 4}};
+    const u = {furShells: {value: shells}, furDensity: {value: long ? 410 : 380}, furStretch: {value: coarse ? 9 : 4}, furSoft: {value: 1}};
     this.furLook = {u, g, full: shells};
     const m = new THREE.MeshStandardMaterial({map: baseMaterial.map, roughness: 1, metalness: 0});
     m.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\n' + skinVertexHead + furVertex + (long ? 'attribute vec3 furDir;\nattribute float furLock;\nvarying vec3 vFurDir;\nvarying float vLock;\n' : ''))
+        .replace('#include <common>', '#include <common>\n' + skinVertexHead + furVertex + (long ? 'attribute vec3 furDir;\nattribute float furLock;\nvarying vec3 vFurDir;\nvarying float vLock;\nvarying vec3 vFurT;\n' : ''))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\nvFurLen = furLen;\nvTail = furTail;\nvLayer = (float(gl_InstanceID) + 1.0) / furShells;')
         .replace('#include <skinning_vertex>', long ? `#include <skinning_vertex>
           // Each hair leaves the skin along the normal, then bends over into
@@ -737,10 +760,12 @@ export class RealCat {
           vec3 furN = normalize(objectNormal);
           float furLie = length(furDir);
           vec3 furTuft = vec3(sin(position.y * 83.0 + position.z * 61.0) + .6 * sin(position.x * 190.0 + position.y * 170.0), sin(position.z * 71.0 + position.x * 97.0) + .6 * sin(position.y * 210.0 + position.z * 150.0), sin(position.x * 89.0 + position.y * 67.0) + .6 * sin(position.z * 180.0 + position.x * 230.0));
-          vec3 furD = (skinMatrix * vec4(furDir + furTuft * 0.11 * furLie, 0.0)).xyz;
+          vec3 furD = (skinMatrix * vec4(furDir + furTuft * 0.05 * furLie, 0.0)).xyz;
           vFurDir = furDir;
           vLock = furLock;
-          transformed += furLen * (furN * (vLayer - 0.5 * furLie * vLayer * vLayer) + furD * (0.5 * vLayer + 0.5 * vLayer * vLayer) + vec3(0.0, -0.2, 0.0) * vLayer * vLayer);` : `#include <skinning_vertex>
+          transformed += furLen * (furN * (vLayer - 0.5 * furLie * vLayer * vLayer) + furD * (0.5 * vLayer + 0.5 * vLayer * vLayer) + vec3(0.0, -0.2, 0.0) * vLayer * vLayer);
+          // (Which way the hair runs at this height, for the light on it.)
+          vFurT = (modelViewMatrix * vec4(furN * (1.0 - furLie * vLayer) + furD * (0.5 + vLayer) + vec3(0.0, -0.4, 0.0) * vLayer, 0.0)).xyz;` : `#include <skinning_vertex>
           vec3 furN = normalize(objectNormal);
           transformed += furN * vLayer * furLen + vec3(0.0, -1.0, -0.4) * vLayer * vLayer * furLen * 0.6;`);
       shader.fragmentShader = shader.fragmentShader
@@ -754,7 +779,7 @@ export class RealCat {
           // (And the longest, the plume, ruff and britches: longer strokes,
           // their layers being further apart along the hair. Where a stroke
           // was shorter than that step, the hair's end broke into dots.)
-          float furLong = vFurLen < 0.024 ? 1.6 : vFurLen < 0.075 ? furStretch : furStretch * 1.5;
+          float furLong = vFurLen < 0.024 ? 1.6 : vFurLen < 0.075 ? furStretch * 1.7 : furStretch * 2.2;
           vec3 furG = (vBind + furDn * dot(vBind, furDn) * (1.0 / furLong - 1.0)) * furDensity;
           // From further off the hairs gather into locks, each still a pixel
           // or two wide: cells smaller than a pixel are noise (the "static"
@@ -762,6 +787,7 @@ export class RealCat {
           vec3 furFw = fwidth(furG);
           float furFar = max(0.0, ceil(log2(max(max(furFw.x, furFw.y), furFw.z) * 0.85)));
           furG /= exp2(furFar);
+          float furPx = 0.75 * max(max(furFw.x, furFw.y), furFw.z) / exp2(furFar); // (a pixel, in cells)
           furFar = min(furFar / 3.0, 1.0);
           vec3 furCell = floor(furG);
           float furSeed = furHash3(furCell);
@@ -780,7 +806,7 @@ export class RealCat {
           // (Worked out for every pixel, not inside the test below: a slope taken inside a branch is undefined on a phone.)
           vec3 furTg = (vBind + furDn * dot(vBind, furDn) * (1.0 / 3.5 - 1.0)) * 90.0;
           vec3 furTw = fwidth(furTg);
-          if (vLock > 0.15 + 0.7 * furSeed) { // (vLock: the plume where it is long, and her ruff)
+          if (vLock > 0.15 + 0.7 * furSeed) { // (vLock: the plume where it is long)
             vec3 furTc = floor(furTg);
             vec3 furTf = fract(furTg) - 0.5 - (vec3(furHash3(furTc + 2.3), furHash3(furTc + 4.1), furHash3(furTc + 6.7)) - 0.5) * 0.4;
             float furTa = dot(furTf, furDn);
@@ -792,22 +818,44 @@ export class RealCat {
             furTop = mix(max(furTop, 0.3), 0.55, clamp(max(max(furTw.x, furTw.y), furTw.z) * 1.6 - 0.6, 0.0, 1.0));
             furTuft = clamp((furTop - vLayer) / 0.4, 0.0, 1.0);
             if (vLayer > furTop) discard;
-          } else if (vLayer > furH) discard;
+          }
+          // Everywhere else her long fur gathers in soft tufts, about 2 cm
+          // wide and 13 long, each lying over the next: seen as groups first, hairs second.
+          float furGroup = furTuft < 0.0 ? smoothstep(0.014, 0.034, vFurLen) : 0.0, furMid = 0.5, furTip = 0.5;
+          if (furGroup > 0.0) {
+            vec3 furBg = (vBind + furDn * dot(vBind, furDn) * (1.0 / 6.0 - 1.0)) * 46.0;
+            vec3 furBc = floor(furBg);
+            float furBh = furHash3(furBc + 5.3);
+            vec3 furBf = fract(furBg) - 0.5 - (vec3(furHash3(furBc + 2.9), furBh, furHash3(furBc + 6.1)) - 0.5) * 0.4;
+            float furBa = dot(furBf, furDn);
+            furMid = 1.0 - smoothstep(0.05, 0.62, length(furBf - furDn * furBa));
+            furTip = smoothstep(-0.55, 0.4, furBa);
+            furH = mix(furH, mix(0.5, 1.0, furH) * mix(0.74, 1.0, furMid) * mix(0.86, 1.0, furBh), furGroup);
+            furSlide = normalize(vNormal) * (furBh - 0.5) * 0.5;
+          }
+          if (furTuft < 0.0 && vLayer > furH) discard;
           float furWide = 0.5 * (1.0 - vLayer / furH) + 0.05;
-          float furCover = (1.0 - smoothstep(furWide - 0.1, furWide + 0.1, furAcross)) * (1.0 - smoothstep(0.4, 0.56, abs(furAlong)));
-          // (Each hair's edge falls at its own place, so edges vary like hairs do,
-          // and nothing flickers: the cut depends on the hair, not the screen.)
-          if (furTuft < 0.0 ? furCover < 0.3 + 0.35 * furHash3(furCell + 9.1) : furAcross > 0.09 + 0.6 * furTuft / (0.3 + 0.7 * furHash3(furCell + 9.1))) discard; // (single hairs, finer toward a lock's point)
+          // Each hair's edge, soft over a pixel; a tip thinner than a pixel
+          // fades instead of breaking into dots. (The cut depends on the hair,
+          // not the screen, so nothing flickers.)
+          float furHalf = furTuft < 0.0 ? furWide : 0.09 + 0.6 * furTuft / (0.3 + 0.7 * furHash3(furCell + 9.1)); // (in a lock: finer toward its point)
+          float furA = (1.0 - smoothstep(furHalf - furPx, furHalf + furPx, furAcross)) * clamp(furHalf / furPx, 0.0, 1.0);
+          if (furTuft < 0.0) furA *= 1.0 - smoothstep(0.4, 0.6, abs(furAlong));
+          if (furA < mix(0.45, 0.08, furSoft)) discard;
+          diffuseColor.a = furA;
           // Depth: shaded at the roots, lighter at the tips; each hair its own
           // shade; and the darkest fur (her tail, mask) warms toward the
           // tips, so it reads as soft brown fur, not a black mass.
           float furLum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
           // (Gentler from further off: hairs a pixel wide with shaded roots
           // and bright tips side by side read as a mottled, woolly coat.)
-          diffuseColor.rgb *= mix(mix(mix(0.6, 0.9, clamp(-vTail, 0.0, 1.0)), 0.88, furFar), mix(1.1, 1.02, furFar), vLayer) * (1.0 + (0.2 - 0.14 * furFar) * (furHash3(furCell + 1.7) - 0.5));
+          diffuseColor.rgb *= mix(mix(mix(0.6, 0.9, clamp(-vTail, 0.0, 1.0)), 0.88, furFar), mix(1.1, 1.02, furFar), vLayer) * (1.0 + (0.2 - 0.14 * furFar) * (1.0 - 0.8 * furGroup) * (furHash3(furCell + 1.7) - 0.5));
           diffuseColor.rgb += vec3(0.05, 0.03, 0.017) * vLayer * vLayer * (1.0 - smoothstep(0.03, 0.2, furLum)) * (0.6 + 0.8 * furSeed);
           // (A lock is lighter along its middle and shaded where it tucks under its neighbours.)
-          if (furTuft >= 0.0) diffuseColor.rgb *= mix(0.8, 1.12, (1.0 - smoothstep(0.08, 0.5, furLock)) * (0.4 + 0.6 * vLayer));` : `#include <map_fragment>
+          if (furTuft >= 0.0) diffuseColor.rgb *= mix(0.8, 1.12, (1.0 - smoothstep(0.08, 0.5, furLock)) * (0.4 + 0.6 * vLayer));
+          // (The same for the coat's tufts, gentler: shaded where one comes out from under the next.)
+          diffuseColor.rgb *= mix(1.0, mix(0.81, 1.09, furMid * furTip), furGroup);
+          furShine = vLayer * smoothstep(0.004, 0.02, vFurLen) * mix(0.45, 0.45 + 0.9 * furMid * furTip, furGroup);` : `#include <map_fragment>
           if (vFurLen < 0.002) discard;
           vec2 furG = vMapUv * vec2(furDensity);
           vec2 furCell = floor(furG);
@@ -821,11 +869,20 @@ export class RealCat {
       // has against the light: brown fur keeps its depth at the outline.
       if (long) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `float furRim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0) * vLayer;
           diffuseColor.rgb += (diffuseColor.rgb * 0.7 + vec3(0.035, 0.022, 0.013)) * furRim;
-          #include <lights_physical_fragment>`);
+          #include <lights_physical_fragment>`)
+        .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + furLight);
     };
-    m.customProgramCacheKey = () => long ? 'mochi-fur-long11' : 'mochi-fur';
+    m.customProgramCacheKey = () => long ? 'mochi-fur-long13' : 'mochi-fur';
     this.furUniforms = u;
+    // Soft-edged hairs at next to no cost: the screen's edge smoothing keeps
+    // several samples a pixel, and a hair covers as many of them as it is
+    // solid there. No sorting, no see-through layers. (The blend only keeps
+    // the picture itself from turning see-through where a hair is.)
+    if (long) Object.assign(m, {alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor,
+      blendEquationAlpha: THREE.MaxEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor});
     const fur = new THREE.SkinnedMesh(g, m);
+    // (No smoothing where it draws, as in a phone's title screen: hard edges.)
+    fur.onBeforeRender = r => { const t = r.getRenderTarget(); u.furSoft.value = (t ? t.samples > 0 : r.getContext().getContextAttributes().antialias) ? 1 : 0; };
     fur.frustumCulled = false;
     fur.castShadow = false;
     fur.receiveShadow = true;

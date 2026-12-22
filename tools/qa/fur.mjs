@@ -5,7 +5,7 @@
 //   OUT=qa-out/fur TAG=before  ->  <TAG>-<LAYERS>-side.png, -front.png, -front34.png, -away.png, -rear.png, -root.png, -tail.png, -walk.mp4
 // A phone's screen (390 x 844, three times sharp), the app's own sharpness
 // for that quality step. CLIP=0: stills only. SEC, FPS (8 s at 20).
-// FLAGS: extra page flags. About 2 min; the clip is most of it.
+// SHOTS=side,front34: only those stills (half a minute). FLAGS: extra page flags. About 2 min; the clip is most of it.
 import {open} from './lib.mjs';
 import fs from 'node:fs'; import path from 'node:path'; import {execFileSync} from 'node:child_process';
 const LAYERS = +(process.env.LAYERS || 9), OUT = path.resolve(process.env.OUT || 'qa-out/fur'), TAG = process.env.TAG || 'now';
@@ -26,7 +26,8 @@ await step(40);
 await page.evaluate(() => furGo());
 // A still from a camera of our own (the app's camera keeps inside its limits):
 // yaw round her from straight ahead, pitch up, dist away; one sixtieth of a second passes.
-const still = (s, v) => shot(v).then(() => page.screenshot({path: name(s) + '.png'}));
+const only = process.env.SHOTS?.split(','); // SHOTS=side,front34: those stills only
+const still = async (s, v) => { if (only && !only.includes(s)) return; await shot(v); await page.screenshot({path: name(s) + '.png'}); };
 const shot = v => page.evaluate(v => { const r = kitten.renderer, draw = r.render;
   r.render = (sc, c) => { c.position.set(v.focus[0] + Math.sin(v.yaw) * Math.cos(v.pitch) * v.dist, v.focus[1] + Math.sin(v.pitch) * v.dist, v.focus[2] + Math.cos(v.yaw) * Math.cos(v.pitch) * v.dist); c.lookAt(...v.focus); c.updateMatrixWorld(); draw.call(r, sc, c); };
   try { kitten.step(v.dt || 1 / 60); __vt.tick((v.dt || 1 / 60) * 1000); } finally { r.render = draw; } }, v);
