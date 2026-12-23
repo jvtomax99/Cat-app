@@ -23,7 +23,7 @@ the phone's browser and can be added to the home screen.
 - **Mochi looks like herself.** Done when: she's recognisably the same
   peculiar, endearing kitten (her Meshy model, fur, real eyes), checked in
   close-ups in the review pack.
-- **Her fur moves** (preview, phase 22; Merlin 2026-12-23, picked after the
+- **Her fur moves** (live, build 631, phase 22; Merlin 2026-12-23, picked after the
   new coat went live). Done when: her long fur trails a little as she sets
   off, swings as she turns or stops, dips as she lands and settles by itself;
   standing still it is still; a room change never makes it jump
