@@ -1,17 +1,12 @@
-# Handoff (2026-12-22)
+# Handoff (2026-12-23)
 
 ## Goal and next step
-Phase 22, Mochi's coat (`docs/phases/22-fur-grooming.md`), is built and on
-the preview. Next: Merlin looks at it on his phone and reads `?fps`
-(Low Power Mode off, and on), then "Go live" or notes.
-
-## Done
-- Tail, tail root, plume, chest and belly (steps 1 and 2).
-- Hair shine, soft tufts, soft hair edges (step 3), reviewed and fixed.
+Phase 22, Mochi's coat, is live (build 629, `ef6270a`). Next: Merlin reads
+`?fps` on his phone (Low Power Mode off, and on). Below 30, or lower than
+before: ease the fur, see the end of step 3 in `docs/phases/22-fur-grooming.md`.
 
 ## Left
-- Phone speed: not read since step 1. If slower, see the end of step 3's notes.
 - Phase 14b: behaviour list (brief step 6), then its Done-when clips.
 
-## Files to look at first
-`dist/real-cat.js` (`addFur`, `furLight`), `tools/qa/fur.mjs`.
+## Undo
+Roll `main` back to build 621 (`8a39dd4`); a force push, so ask Merlin first.
