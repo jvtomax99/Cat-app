@@ -863,7 +863,7 @@ cat.load(LONGHAIR ? CAT_FILE : './assets/mochi-ragdoll.glb', p => {
   $('#load-progress').textContent = pct < 100 ? pct + '% · bringing your kitten home' : 'Fluffing the fur…';
   if (titleOn) { $('#title-fill').style.width = pct + '%'; $('#title-progress').textContent = pct < 100 ? pct + '% · bringing your kitten home' : 'Fluffing the fur…'; }
 }).then(() => {
-  if (!CLASSIC_MOTION) { const motion = new MotionCat(cat); cat.update = (dt, t, ctl) => motion.update(dt, t, ctl); cat.motion = motion; }
+  if (!CLASSIC_MOTION) { const motion = new MotionCat(cat); cat.update = (dt, t, ctl) => { motion.update(dt, t, ctl); cat.swayFur(dt); }; cat.motion = motion; }
   ready = true;
   // (Her collar goes on now, not at the next tick.)
   refresh();

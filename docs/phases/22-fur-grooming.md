@@ -110,3 +110,12 @@ the graphics chip; it would only add download); he picked shine and tufts.
 - Cost of the fur, 6 layers, test machine (software 3D), three rounds, new
   against build 627: 1330/1464, 1253/1340, 1290/1327 ms. Phone fps NOT read.
   If the phone is slower: raise the 0.2 cut on `furA` first.
+
+### Step 4, her fur moves (2026-12-23)
+- `swayFur` (real-cat.js, called once a frame after her movement, app.js):
+  three springs follow her chest, hips and tail; the fur's shader bends the
+  hair by the nearest one, tips most. All the numbers are in `SWAY`.
+- Swing of a ruff hair's tip (.08 long): walking 1 cm, 2.3 at most as she
+  sets off; running 2.3 to 3; never past 4. First try was half as strong
+  again: too much for a coat.
+- Test: `tools/qa/sway.mjs`, 8 checks, half a minute.

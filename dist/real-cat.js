@@ -301,6 +301,13 @@ float furHash(vec2 p) {
 }
 `;
 
+const SWAY = {
+  // Her long fur's swing (swayFur): how quickly it swings (radians a second),
+  // how soon it settles (1: no swing back), how much of a start, stop or turn
+  // it takes, how far moving air holds it back, and the most a ruff hair's
+  // tip may move (model units; the hair is .08 long).
+  parts: {chest: 14, hips: 14, tail5: 11}, settle: .32, take: .5, air: 2.5, most: .04,
+};
 // Where the collar sits, per model (on the long-haired Mochi it peeks through
 // her ruff at the front and is under the fur behind, as on a real long-haired
 // cat): `at` along the neck bone (0 its root, 1
@@ -311,6 +318,7 @@ const COLLAR = {
   longhair: {at: .45, up: -.02, r: .19, band: .021, wide: 1, flat: 1.3, tilt: -.3, tag: .03, bow: 1, out: .05, drop: 0},
   first: {at: .5, up: -.02, r: .14, band: .017, wide: 1, flat: 1.3, tilt: -.25, tag: .024, bow: .8, out: .01, drop: 0},
 };
+const _swayP = new THREE.Vector3(), _swayV = new THREE.Vector3(), _swayK = new THREE.Vector3(), _swayQ = new THREE.Matrix4(), _swayM = new THREE.Matrix3();
 export class RealCat {
   // opts.rig: 2 for the motion trial's rig (shoulder blades, new weights).
   // opts.model: 'longhair' for the long-haired candidate (docs/mochi-longhair).
@@ -735,6 +743,30 @@ export class RealCat {
     return n;
   }
 
+  // Her long fur moves (phase 22): it trails as she sets off, swings on as
+  // she stops or turns, dips as she lands, then settles. Three springs follow
+  // her chest, hips and tail; the fur's shader bends each hair by the nearest
+  // one, tips most and long hair most. Call once a frame, after she has moved.
+  swayFur(dt) {
+    if (!this.furSway || !(dt > 0)) return;
+    dt = Math.min(dt, .1);
+    const toFur = _swayQ.copy(this.fur.matrixWorld).invert(), n = Math.ceil(dt * 120), h = dt / n;
+    this.furSway.forEach((s, i) => {
+      const p = _swayP.setFromMatrixPosition(this.bones[s.bone].matrixWorld);
+      // (The first frame, or a jump to another room: no swing from that.)
+      if (!s.at || s.at.distanceTo(p) > .6) { s.at = p.clone(); s.speed.set(0, 0, 0); s.off.set(0, 0, 0); s.vel.set(0, 0, 0); }
+      const v = _swayV.subVectors(p, s.at).divideScalar(dt), kick = _swayK.subVectors(v, s.speed).multiplyScalar(-SWAY.take / n);
+      for (let k = 0; k < n; k++) {
+        s.vel.add(kick).addScaledVector(s.off, -s.w * s.w * h).addScaledVector(v, -SWAY.air * h).multiplyScalar(Math.exp(-2 * SWAY.settle * s.w * h));
+        s.off.addScaledVector(s.vel, h);
+      }
+      s.at.copy(p); s.speed.copy(v);
+      // (Into the fur's own space, easing off toward the most it may move.)
+      const u = this.furUniforms.furSway.value[i].copy(s.off).applyMatrix3(_swayM.setFromMatrix4(toFur));
+      u.multiplyScalar(1 / Math.hypot(1, u.length() / SWAY.most));
+    });
+  }
+
   addFur(skinned, baseMaterial) {
     // (?fur=phone: a phone's fewer layers on a computer, to look at them.)
     const coarse = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).get('fur') === 'phone';
@@ -745,13 +777,14 @@ export class RealCat {
     g.setIndex(skinned.geometry.index);
     g.instanceCount = shells;
     // (Long coat: cells per model unit, about 2.3 mm across in the room, and how far they're drawn out along the hair: further with fewer layers.)
-    const u = {furShells: {value: shells}, furDensity: {value: long ? 410 : 380}, furStretch: {value: coarse ? 9 : 4}, furSoft: {value: 1}};
+    const u = {furShells: {value: shells}, furDensity: {value: long ? 410 : 380}, furStretch: {value: coarse ? 9 : 4}, furSoft: {value: 1}, furSway: {value: Object.keys(SWAY.parts).map(() => new THREE.Vector3())}};
+    if (long) this.furSway = Object.entries(SWAY.parts).map(([bone, w]) => ({bone, w, at: null, speed: new THREE.Vector3(), off: new THREE.Vector3(), vel: new THREE.Vector3()}));
     this.furLook = {u, g, full: shells};
     const m = new THREE.MeshStandardMaterial({map: baseMaterial.map, roughness: 1, metalness: 0});
     m.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\n' + skinVertexHead + furVertex + (long ? 'attribute vec3 furDir;\nattribute float furLock;\nvarying vec3 vFurDir;\nvarying float vLock;\nvarying vec3 vFurT;\n' : ''))
+        .replace('#include <common>', '#include <common>\n' + skinVertexHead + furVertex + (long ? 'uniform vec3 furSway[3]; // chest, hips, tail (swayFur)\nattribute vec3 furDir;\nattribute float furLock;\nvarying vec3 vFurDir;\nvarying float vLock;\nvarying vec3 vFurT;\n' : ''))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\nvFurLen = furLen;\nvTail = furTail;\nvLayer = (float(gl_InstanceID) + 1.0) / furShells;')
         .replace('#include <skinning_vertex>', long ? `#include <skinning_vertex>
           // Each hair leaves the skin along the normal, then bends over into
@@ -764,8 +797,12 @@ export class RealCat {
           vFurDir = furDir;
           vLock = furLock;
           transformed += furLen * (furN * (vLayer - 0.5 * furLie * vLayer * vLayer) + furD * (0.5 * vLayer + 0.5 * vLayer * vLayer) + vec3(0.0, -0.2, 0.0) * vLayer * vLayer);
+          // How she's moving swings it, but never into her body.
+          vec3 furSw = mix(mix(furSway[1], furSway[0], smoothstep(-0.25, 0.3, position.z)), furSway[2] * 0.6, clamp(furTail, 0.0, 1.0)) / 0.08; // (her plume's hair is nearly twice as long)
+          furSw -= furN * min(0.0, dot(furSw, furN));
+          transformed += furLen * furSw * vLayer * vLayer;
           // (Which way the hair runs at this height, for the light on it.)
-          vFurT = (modelViewMatrix * vec4(furN * (1.0 - furLie * vLayer) + furD * (0.5 + vLayer) + vec3(0.0, -0.4, 0.0) * vLayer, 0.0)).xyz;` : `#include <skinning_vertex>
+          vFurT = (modelViewMatrix * vec4(furN * (1.0 - furLie * vLayer) + furD * (0.5 + vLayer) + (vec3(0.0, -0.4, 0.0) + 2.0 * furSw) * vLayer, 0.0)).xyz;` : `#include <skinning_vertex>
           vec3 furN = normalize(objectNormal);
           transformed += furN * vLayer * furLen + vec3(0.0, -1.0, -0.4) * vLayer * vLayer * furLen * 0.6;`);
       shader.fragmentShader = shader.fragmentShader
@@ -874,7 +911,7 @@ export class RealCat {
           #include <lights_physical_fragment>`)
         .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + furLight);
     };
-    m.customProgramCacheKey = () => long ? 'mochi-fur-long14' : 'mochi-fur';
+    m.customProgramCacheKey = () => long ? 'mochi-fur-long15' : 'mochi-fur';
     this.furUniforms = u;
     // Soft-edged hairs at next to no cost: the screen's edge smoothing keeps
     // several samples a pixel, and a hair covers as many of them as it is
