@@ -91,3 +91,22 @@ tufts along the bend; then root, plume, chest and belly.
   inside a branch in the shader (could flicker on phones). Both fixed.
 - Cost, tail close up, 6 layers, same picture size, two runs each: new
   1285 and 1516 ms, build 621 1319 and 1443 ms. Phone fps not yet read.
+
+### Step 3, shine, soft tufts, soft edges (2026-12-22)
+Merlin asked for "C++ and shaders". C++ was ruled out (her look is drawn by
+the graphics chip; it would only add download); he picked shine and tufts.
+- Soft edges, the biggest gain: every hair was cut hard at a pixel, which
+  gave the speckled outline and most of the grain. `alphaToCoverage` now lets
+  a hair cover part of a pixel, using the edge smoothing already on. Where
+  there is none (a phone's title screen, `furSoft` 0) hairs keep a plain cut.
+- Shine: `furLight` replaces three.js's matte light on her fur with a hair
+  highlight, a broad band in the hair's colour and a faint pale one.
+- Tufts: hair on body and ruff gathers in tufts about 2 cm wide and 13 long,
+  shaded where one comes out from under the next. Strands longer and
+  straighter. The ruff's own locks (step 2) are gone: they read as curls.
+- Her fur draws last of the solid things (`renderOrder` 1). Must stay: the
+  reviewer found the page's colour showing round her in the kitchen (11,187
+  see-through pixels in a test picture; 0 after).
+- Cost of the fur, 6 layers, test machine (software 3D), three rounds, new
+  against build 627: 1330/1464, 1253/1340, 1290/1327 ms. Phone fps NOT read.
+  If the phone is slower: raise the 0.2 cut on `furA` first.

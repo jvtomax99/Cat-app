@@ -653,7 +653,7 @@ export class RealCat {
           // leaves her rump, so the two coats meet, and toward the tip.)
           // (Phase 22: the fullness builds through the middle and tapers over the
           // last third into a soft, round tip; at .7 of its length to the end it was a bulb.)
-          return [F.plume * (.28 + .72 * st(along, .02, .5)) * (1 - .72 * st(along, .6, 1)), .84, 1];
+          return [F.plume * (.28 + .72 * st(along, .02, .5)) * (1 - .72 * st(along, .6, 1)), .84];
         }
       }
       return [0, 0];
@@ -666,8 +666,8 @@ export class RealCat {
       for (let k = 0; k < 4; k++) {
         const w = sw.getComponent(i, k);
         if (w < .01) continue;
-        const name = part[si.getComponent(i, k)], [L, flat, lk = 0] = coat(name);
-        l += w * L; lie += w * flat; if (name !== 'tail') lock[i] += w * lk;
+        const name = part[si.getComponent(i, k)], [L, flat] = coat(name);
+        l += w * L; lie += w * flat;
         // (Her rump's cream fur sweeps toward the tail and up along it, so the two coats run on in one curve.)
         if (name !== 'tail') d.normalize().lerp(tailUp, .85 * (1 - st(p.distanceTo(tailRoot), .09, .26)) * st(p.y, .0, .12));
         sum.addScaledVector(d.normalize(), w);
@@ -684,7 +684,7 @@ export class RealCat {
       }
       len[i] = l * F.scale;
       // (Groomed in locks, see the fur's shader: the plume where it is long.)
-      lock[i] += st(tailW[i], .3, .7) * st(len[i], .045, .075);
+      lock[i] = st(tailW[i], .3, .7) * st(len[i], .045, .075);
       // Lay the comb direction along the surface.
       sum.addScaledVector(n, -sum.dot(n));
       if (sum.lengthSq() > 1e-6) { sum.normalize().multiplyScalar(lie); dir[i * 3] = sum.x; dir[i * 3 + 1] = sum.y; dir[i * 3 + 2] = sum.z; }
@@ -836,12 +836,14 @@ export class RealCat {
           if (furTuft < 0.0 && vLayer > furH) discard;
           float furWide = 0.5 * (1.0 - vLayer / furH) + 0.05;
           // Each hair's edge, soft over a pixel; a tip thinner than a pixel
-          // fades instead of breaking into dots. (The cut depends on the hair,
-          // not the screen, so nothing flickers.)
+          // fades instead of breaking into dots. Under a fifth solid it would
+          // cover none of a pixel's samples: not worth lighting. (With no
+          // edge smoothing: a plain cut at the hair's own edge.)
           float furHalf = furTuft < 0.0 ? furWide : 0.09 + 0.6 * furTuft / (0.3 + 0.7 * furHash3(furCell + 9.1)); // (in a lock: finer toward its point)
           float furA = (1.0 - smoothstep(furHalf - furPx, furHalf + furPx, furAcross)) * clamp(furHalf / furPx, 0.0, 1.0);
           if (furTuft < 0.0) furA *= 1.0 - smoothstep(0.4, 0.6, abs(furAlong));
-          if (furA < mix(0.45, 0.08, furSoft)) discard;
+          if (furSoft < 0.5) furA = furAcross < furHalf && (furTuft >= 0.0 || abs(furAlong) < 0.5) ? 1.0 : 0.0;
+          if (furA < 0.2) discard;
           diffuseColor.a = furA;
           // Depth: shaded at the roots, lighter at the tips; each hair its own
           // shade; and the darkest fur (her tail, mask) warms toward the
@@ -872,17 +874,23 @@ export class RealCat {
           #include <lights_physical_fragment>`)
         .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + furLight);
     };
-    m.customProgramCacheKey = () => long ? 'mochi-fur-long13' : 'mochi-fur';
+    m.customProgramCacheKey = () => long ? 'mochi-fur-long14' : 'mochi-fur';
     this.furUniforms = u;
     // Soft-edged hairs at next to no cost: the screen's edge smoothing keeps
     // several samples a pixel, and a hair covers as many of them as it is
-    // solid there. No sorting, no see-through layers. (The blend only keeps
-    // the picture itself from turning see-through where a hair is.)
+    // solid there. No sorting, no see-through layers. (The blend keeps the
+    // picture itself solid where a hair is, as long as what's behind her is
+    // drawn first: so her fur goes last of the solid things. Before the
+    // kitchen's walls, the page's own colour showed round her as a pale fringe.)
     if (long) Object.assign(m, {alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor,
       blendEquationAlpha: THREE.MaxEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor});
     const fur = new THREE.SkinnedMesh(g, m);
-    // (No smoothing where it draws, as in a phone's title screen: hard edges.)
-    fur.onBeforeRender = r => { const t = r.getRenderTarget(); u.furSoft.value = (t ? t.samples > 0 : r.getContext().getContextAttributes().antialias) ? 1 : 0; };
+    if (long) {
+      fur.renderOrder = 1;
+      // (No smoothing where it draws, as in a phone's title screen: hard edges.)
+      let smooth = null;
+      fur.onBeforeRender = r => { smooth ??= r.getContext().getContextAttributes()?.antialias; const t = r.getRenderTarget(); u.furSoft.value = (t ? t.samples > 0 : smooth) ? 1 : 0; };
+    }
     fur.frustumCulled = false;
     fur.castShadow = false;
     fur.receiveShadow = true;
