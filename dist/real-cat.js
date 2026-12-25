@@ -91,6 +91,10 @@ varying float vTail;
 // Her tail is seal brown all round. The model's texture is cream along one
 // side of it (the underside of the club it was, before tools/mochi-longhair/
 // tail.py), which showed as a white fringe when she carried it up.
+// Her body's own colour with the gaps painted between its locks lifted (softenCoat).
+const COAT_BASE = /* glsl */`
+  diffuseColor.rgb = mix(diffuseColor.rgb, clamp(diffuseColor.rgb, vFurBase.rgb * 0.8, vFurBase.rgb * 1.3), vFurBase.a);
+`;
 const TAIL_BROWN = /* glsl */`
   { float tailLum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.036, 0.019) * (0.75 + 1.4 * min(tailLum, 0.5)), max(vTail, 0.0) * smoothstep(0.035, 0.12, tailLum));
@@ -99,7 +103,15 @@ const TAIL_BROWN = /* glsl */`
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.345, 0.215) * (0.8 + 0.9 * tailLum), max(-vTail, 0.0) * (1.0 - smoothstep(0.1, 0.3, tailLum))); }
 `;
 
-const eyeFragment = /* glsl */`
+// The long-haired Mochi: dark nicks in the texture of her white muzzle, beside her nose.
+const CLEAN_MUZZLE = /* glsl */`
+vec3 cleanMuzzle(vec3 base, vec3 p) {
+  if (p.z < 0.84) return base;
+  float d = length((vec2(abs(p.x), p.y) - vec2(0.043, 0.252)) / vec2(0.024, 0.018));
+  return mix(base, max(base, vec3(0.72, 0.66, 0.6)), 1.0 - smoothstep(0.75, 1.0, d));
+}
+`;
+const eyeFragment = CLEAN_MUZZLE + /* glsl */`
 varying vec3 vBind;
 uniform vec3 eyeR;
 uniform vec3 eyeL;
@@ -234,6 +246,7 @@ vec4 drawEye(vec3 p, vec3 c, float side) {
 
 vec3 paintFace(vec3 base) {
   if (retouchOn > 0.5) base = retouch(base, vBind);
+  else base = cleanMuzzle(base, vBind);
   vec4 a = drawEye(vBind, eyeR, -1.0);
   base = mix(base, a.rgb, a.a);
   vec4 b = drawEye(vBind, eyeL, 1.0);
@@ -256,10 +269,11 @@ varying float vLayer;
 // texture's map, which on this model is a patchwork of scraps each turned
 // its own way. Fine and tapered: a stroke narrows to nothing at its hair's
 // length.
-const furFragmentLong = /* glsl */`
+const furFragmentLong = CLEAN_MUZZLE + /* glsl */`
 uniform float furStretch;
 uniform float furSoft; // 1: hairs may be partly see-through at their edges (see addFur)
 varying vec3 vFurDir;
+varying vec4 vFurBase;
 varying float vTail;
 varying float vLock;
 varying vec3 vFurT;
@@ -388,7 +402,7 @@ export class RealCat {
     this.rigSource = {bright}; // (for rig-check.html)
     if (!this.longhair) this.weightMouth(geometry, names);
     this.sampleLidRing(pos, texel, px);
-    this.furLengths(geometry, weld, names);
+    this.furLengths(geometry, weld, names, sampleUV);
 
     const {root, bones, list} = buildSkeleton(v2 ? BONES2 : BONES);
     this.bones = bones;
@@ -472,7 +486,7 @@ export class RealCat {
     for (const b of ['tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6', 'tail7']) if (bones[b]) collider(b, .1, 0, 0, 0);
     for (const b of ['wristR', 'wristL', 'hockR', 'hockL']) if (bones[b]) { collider(b, .09, 0, 0, 0); collider(b, .1, ...endOf(b).multiplyScalar(.7).toArray()); }
 
-    if (!this.longhair) { this.addWhiskers(bones); this.addMouthInterior(bones); }
+    if (!this.longhair) { this.addWhiskers(bones); this.addMouthInterior(bones); } else this.addWhiskersLonghair(bones, pos);
     this.neck = bones.neck;
     this.head = bones.head;
     this.ready = true;
@@ -504,6 +518,9 @@ export class RealCat {
       cols.forEach((c, b) => { ring[eye * 16 + b].setRGB(...c); dark.push(ring[eye * 16 + b]); });
       const byLight = [...cols].sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
       this.faceUniforms.lidMid.value[eye].setRGB(...byLight[8]);
+      // (The long-haired Mochi: seal-brown lids all round, as a ragdoll has.
+      // Beside her white blaze they came out cream, a startled white rim.)
+      if (this.longhair) { const seal = byLight[4].map(v => v * .6); for (let b = 0; b < 16; b++) ring[eye * 16 + b].setRGB(...cols[b].map((v, ch) => Math.min(v, seal[ch]))); this.faceUniforms.lidMid.value[eye].setRGB(...seal); }
     });
     // The lash line takes the mask's deepest chocolate.
     const sorted = dark.sort((a, b) => (a.r + a.g + a.b) - (b.r + b.g + b.b)).slice(0, 6);
@@ -512,7 +529,7 @@ export class RealCat {
 
 
   // How long the fur grows at each vertex (model units).
-  furLengths(geometry, weld, names) {
+  furLengths(geometry, weld, names, sampleUV) {
     const pos = geometry.attributes.position, N = pos.count;
     const len = new Float32Array(N);
     // Tiny disconnected pieces (whiskers) get no fur.
@@ -524,7 +541,7 @@ export class RealCat {
     }
     const size = new Map();
     for (let i = 0; i < N; i++) { const r = find(weld[i]); size.set(r, (size.get(r) || 0) + 1); }
-    if (this.longhair) this.slimTailRoot(geometry, names);
+    if (this.longhair) { this.slimTailRoot(geometry, names); this.softenCoat(geometry, weld, names, sampleUV); }
     if (this.longhair) { this.furInput = {geometry, names, loose: Uint8Array.from({length: N}, (_, i) => size.get(find(weld[i])) < 2000 ? 1 : 0)}; return this.furLengthsLonghair(); }
     const eyes = [FACE.eyeR, FACE.eyeL];
     const p = new THREE.Vector3();
@@ -583,6 +600,57 @@ export class RealCat {
       n.fromBufferAttribute(nor, i).lerp(q.multiplyScalar(1 / r), Math.min(1, Math.abs(r - to) / .02)).normalize(); nor.setXYZ(i, n.x, n.y, n.z);
     }
     pos.needsUpdate = nor.needsUpdate = true;
+  }
+
+  // The coat she was made with is carved into the model: flakes on her ruff
+  // and belly, and thin dark gaps painted between its locks. Under real fur
+  // they showed as shards and scratches, and the hairs growing out of all
+  // those little slopes pointed every way (the speckled outline). So where
+  // her fur is long, the surface under it is smoothed: its shape a little,
+  // its slopes a lot; and furBase holds the coat's colour there with the
+  // gaps averaged away (w: how far to use it). Face, legs' ends and tail are left.
+  softenCoat(geometry, weld, names, sampleUV) {
+    const pos = geometry.attributes.position, nor = geometry.attributes.normal, uv = geometry.attributes.uv, idx = geometry.index, N = pos.count;
+    const si = geometry.attributes.skinIndex, sw = geometry.attributes.skinWeight, st = THREE.MathUtils.smoothstep;
+    const share = names.map(n => /^(hips|spine|chest|neck|scapula|thigh|hip)/.test(n) ? 1 : n.startsWith('shoulder') ? .8 : n.startsWith('knee') ? .4 : 0);
+    const soft = new Float32Array(N), P = new Float32Array(N * 3), Q = new Float32Array(N * 3), C = new Float32Array(N * 3), deg = new Float32Array(N), sum = new Float32Array(N * 3), count = new Float32Array(N);
+    // (Points that share a place count as one: weld[i] is its first.)
+    for (let i = 0; i < N; i++) {
+      const w = weld[i], c = sampleUV(uv.getX(i), uv.getY(i));
+      let k = 0; for (let j = 0; j < 4; j++) k += sw.getComponent(i, j) * share[si.getComponent(i, j)];
+      soft[w] = Math.max(soft[w], st(k, .3, .8)); count[w]++;
+      P[w * 3] = pos.getX(i); P[w * 3 + 1] = pos.getY(i); P[w * 3 + 2] = pos.getZ(i);
+      Q[w * 3] += nor.getX(i); Q[w * 3 + 1] += nor.getY(i); Q[w * 3 + 2] += nor.getZ(i);
+      for (let j = 0; j < 3; j++) C[w * 3 + j] += c[j];
+    }
+    for (let i = 0; i < N; i++) if (count[i]) for (let j = 0; j < 3; j++) { C[i * 3 + j] /= count[i]; Q[i * 3 + j] /= count[i]; }
+    const tri = new Uint32Array(idx.count); for (let t = 0; t < idx.count; t++) tri[t] = weld[idx.getX(t)];
+    for (let t = 0; t < tri.length; t++) deg[tri[t]] += 2;
+    const blur = (A, amount) => {
+      sum.fill(0);
+      for (let t = 0; t < tri.length; t += 3) {
+        const a = tri[t] * 3, b = tri[t + 1] * 3, c = tri[t + 2] * 3;
+        for (let j = 0; j < 3; j++) { const x = A[a + j], y = A[b + j], z = A[c + j]; sum[a + j] += y + z; sum[b + j] += x + z; sum[c + j] += x + y; }
+      }
+      for (let i = 0; i < N; i++) if (deg[i] && soft[i] > 0) { const k = amount * soft[i]; for (let j = 0; j < 3; j++) A[i * 3 + j] += (sum[i * 3 + j] / deg[i] - A[i * 3 + j]) * k; }
+    };
+    // (A step in and a smaller step back out each time: smooth, but not shrunk.)
+    for (let k = 0; k < 6; k++) { blur(P, .6); blur(P, -.62); }
+    // (The slopes much further than the colour: at the paper-thin rim of a
+    // flake its two sides cancel out, until the body around it decides.)
+    for (let k = 0; k < 14; k++) blur(C, .8);
+    for (let k = 0; k < 45; k++) blur(Q, .95);
+    const base = new Float32Array(N * 4);
+    for (let i = 0; i < N; i++) {
+      const w = weld[i], k = soft[w];
+      base.set([C[w * 3], C[w * 3 + 1], C[w * 3 + 2], k], i * 4);
+      if (!k) continue;
+      const l = Math.hypot(Q[w * 3], Q[w * 3 + 1], Q[w * 3 + 2]) || 1;
+      pos.setXYZ(i, P[w * 3], P[w * 3 + 1], P[w * 3 + 2]);
+      nor.setXYZ(i, Q[w * 3] / l, Q[w * 3 + 1] / l, Q[w * 3 + 2] / l);
+    }
+    pos.needsUpdate = nor.needsUpdate = true;
+    geometry.setAttribute('furBase', new THREE.BufferAttribute(base, 4));
   }
 
   // The long-haired Mochi's coat. Her body parts come from her own skin
@@ -716,18 +784,21 @@ export class RealCat {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\n' + skinVertexHead)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\nvFurLen = furLen;\nvPatch = facePatch;\nvPatchColor = patchColor;\nvTail = furTail;');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\nvFurLen = furLen;\nvPatch = facePatch;\nvPatchColor = patchColor;\nvTail = furTail;' + (this.longhair ? '\nvFurBase = furBase;' : ''));
+      if (this.longhair) shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 furBase;\nvarying vec4 vFurBase;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + eyeFragment + '\nvarying float vPatch;\nvarying vec3 vPatchColor;\nvarying float vTail;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n' + TAIL_BROWN)
+        .replace('#include <common>', '#include <common>\n' + eyeFragment + '\nvarying float vPatch;\nvarying vec3 vPatchColor;\nvarying float vTail;' + (this.longhair ? '\nvarying vec4 vFurBase;' : ''))
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + (this.longhair ? COAT_BASE : '') + TAIL_BROWN)
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 patchCol = vPatchColor * (0.95 + 0.035 * sin(vBind.y * 1500.0 + vBind.x * 260.0) + 0.025 * sin(vBind.x * 2100.0 - vBind.y * 400.0));\ndiffuseColor.rgb = paintFace(mix(diffuseColor.rgb, patchCol, vPatch));')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.2, eyeMask);')
         // The model's normal map still holds the sculpted socket of the
         // original open eye; under the lid fur it would draw a ring.
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nvec3 lidBaseNormal = normal;\n' + (this.longhair ? `float tailRootMask = 1.0 - smoothstep(0.1, 0.2, distance(vBind, vec3(${BONES2.tail1[1].toArray().map(v => v.toFixed(3)).join(', ')}))); // (the model's normal map still holds the collar that was round her tail's root)` : 'float tailRootMask = 0.0;'))
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, lidBaseNormal, max(lidMask, tailRootMask)));');
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + (this.longhair ? 'if (vFurBase.a > 0.5) normal = normalize(vNormal); // (not turned round on the back of a flake: lit from the wrong side, the folds showed as pale specks)\n' : '') + 'vec3 lidBaseNormal = normal;\n' + (this.longhair ? `float tailRootMask = 1.0 - smoothstep(0.1, 0.2, distance(vBind, vec3(${BONES2.tail1[1].toArray().map(v => v.toFixed(3)).join(', ')}))); // (the model's normal map still holds the collar that was round her tail's root)` : 'float tailRootMask = 0.0;'))
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, lidBaseNormal, max(lidMask, tailRootMask)));' + (this.longhair ? '\nnormal = normalize(mix(normal, lidBaseNormal, max(eyeMask, vFurBase.a * 0.8))); // (and the glints carved into the eye it was made with, and the coat\'s flakes)' : ''));
+      // (Skin under long fur doesn't shine; the hair does.)
+      if (this.longhair) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - vFurBase.a;\nreflectedLight.indirectSpecular *= 1.0 - vFurBase.a;');
     };
-    material.customProgramCacheKey = () => this.longhair ? 'mochi-skin4' : 'mochi-skin3';
+    material.customProgramCacheKey = () => this.longhair ? 'mochi-skin9' : 'mochi-skin3';
     material.needsUpdate = true;
   }
 
@@ -784,7 +855,7 @@ export class RealCat {
     m.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\n' + skinVertexHead + furVertex + (long ? 'uniform vec3 furSway[3]; // chest, hips, tail (swayFur)\nattribute vec3 furDir;\nattribute float furLock;\nvarying vec3 vFurDir;\nvarying float vLock;\nvarying vec3 vFurT;\n' : ''))
+        .replace('#include <common>', '#include <common>\n' + skinVertexHead + furVertex + (long ? 'uniform vec3 furSway[3]; // chest, hips, tail (swayFur)\nattribute vec3 furDir;\nattribute float furLock;\nattribute vec4 furBase;\nvarying vec4 vFurBase;\nvarying vec3 vFurDir;\nvarying float vLock;\nvarying vec3 vFurT;\n' : ''))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;\nvFurLen = furLen;\nvTail = furTail;\nvLayer = (float(gl_InstanceID) + 1.0) / furShells;')
         .replace('#include <skinning_vertex>', long ? `#include <skinning_vertex>
           // Each hair leaves the skin along the normal, then bends over into
@@ -795,6 +866,7 @@ export class RealCat {
           vec3 furTuft = vec3(sin(position.y * 83.0 + position.z * 61.0) + .6 * sin(position.x * 190.0 + position.y * 170.0), sin(position.z * 71.0 + position.x * 97.0) + .6 * sin(position.y * 210.0 + position.z * 150.0), sin(position.x * 89.0 + position.y * 67.0) + .6 * sin(position.z * 180.0 + position.x * 230.0));
           vec3 furD = (skinMatrix * vec4(furDir + furTuft * 0.05 * furLie, 0.0)).xyz;
           vFurDir = furDir;
+          vFurBase = furBase;
           vLock = furLock;
           transformed += furLen * (furN * (vLayer - 0.5 * furLie * vLayer * vLayer) + furD * (0.5 * vLayer + 0.5 * vLayer * vLayer) + vec3(0.0, -0.2, 0.0) * vLayer * vLayer);
           // How she's moving swings it, but never into her body.
@@ -809,6 +881,8 @@ export class RealCat {
         .replace('#include <common>', '#include <common>\n' + furFragment + (long ? furFragmentLong : '') + '\nvarying vec3 vBind;')
         .replace('#include <map_fragment>', long ? `#include <map_fragment>
           if (vFurLen < 0.002) discard;
+          diffuseColor.rgb = cleanMuzzle(diffuseColor.rgb, vBind);
+          ${COAT_BASE}
           ${TAIL_BROWN}
           float furLie = length(vFurDir);
           vec3 furDn = furLie > 0.001 ? vFurDir / furLie : vec3(0.0, 1.0, 0.0);
@@ -867,7 +941,7 @@ export class RealCat {
             float furBa = dot(furBf, furDn);
             furMid = 1.0 - smoothstep(0.05, 0.62, length(furBf - furDn * furBa));
             furTip = smoothstep(-0.55, 0.4, furBa);
-            furH = mix(furH, mix(0.5, 1.0, furH) * mix(0.74, 1.0, furMid) * mix(0.86, 1.0, furBh), furGroup);
+            furH = mix(furH, mix(0.66, 1.0, furH) * mix(0.55, 1.0, furMid) * mix(0.8, 1.0, furBh), furGroup); // (a tuft's hairs end together, in a point: hair by hair the outline was specks)
             furSlide = normalize(vNormal) * (furBh - 0.5) * 0.5;
           }
           if (furTuft < 0.0 && vLayer > furH) discard;
@@ -893,7 +967,7 @@ export class RealCat {
           // (A lock is lighter along its middle and shaded where it tucks under its neighbours.)
           if (furTuft >= 0.0) diffuseColor.rgb *= mix(0.8, 1.12, (1.0 - smoothstep(0.08, 0.5, furLock)) * (0.4 + 0.6 * vLayer));
           // (The same for the coat's tufts, gentler: shaded where one comes out from under the next.)
-          diffuseColor.rgb *= mix(1.0, mix(0.81, 1.09, furMid * furTip), furGroup);
+          diffuseColor.rgb *= mix(1.0, mix(0.7, 1.13, furMid * furTip), furGroup);
           furShine = vLayer * smoothstep(0.004, 0.02, vFurLen) * mix(0.45, 0.45 + 0.9 * furMid * furTip, furGroup);` : `#include <map_fragment>
           if (vFurLen < 0.002) discard;
           vec2 furG = vMapUv * vec2(furDensity);
@@ -911,7 +985,7 @@ export class RealCat {
           #include <lights_physical_fragment>`)
         .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + furLight);
     };
-    m.customProgramCacheKey = () => long ? 'mochi-fur-long15' : 'mochi-fur';
+    m.customProgramCacheKey = () => long ? 'mochi-fur-long19' : 'mochi-fur';
     this.furUniforms = u;
     // Soft-edged hairs at next to no cost: the screen's edge smoothing keeps
     // several samples a pixel, and a hair covers as many of them as it is
@@ -1024,6 +1098,75 @@ export class RealCat {
       for (const [dx, up, len] of [[.045, .9, .13], [.07, .75, .15]]) strand(new THREE.Vector3(MIDLINE_X + s * dx, .452, .842), new THREE.Vector3(s * .5, up, .35), len, .012, 0, .0008);
     }
     this.whiskers = group;
+  }
+
+  // The long-haired Mochi's whiskers: all in one mesh a side (they fan
+  // forward when she's keen and lie back when she's cross, see updateFace),
+  // drawn as fine ribbons that always face the camera and are never thinner
+  // than a pixel: from further off a whisker fades instead of breaking up
+  // into dashes. Roots are found on her muzzle's own surface.
+  addWhiskersLonghair(bones, pos) {
+    const headPos = BONES.head[1], SEGS = 14;
+    const onFace = (x, y) => { // the skin's front at (x, y)
+      let best = .8;
+      for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < .006 && Math.abs(pos.getY(i) - y) < .006 && pos.getZ(i) > best) best = pos.getZ(i);
+      return new THREE.Vector3(x, y, best - .003);
+    };
+    // [height, out from the middle, rise, forward, length, droop, thickness]
+    const rows = [
+      [.264, .038, .20, .10, .20, .035, .8], [.265, .052, .16, -.05, .23, .045, .9],
+      [.256, .044, .06, .12, .27, .055, 1], [.257, .058, .05, -.08, .29, .065, 1],
+      [.248, .040, -.06, .14, .25, .055, 1], [.249, .055, -.07, -.04, .28, .07, 1],
+      [.241, .046, -.18, .06, .20, .05, .85], [.242, .058, -.2, -.1, .22, .05, .8],
+      // Two above each eye.
+      [.352, .062, 1.1, .5, .12, .02, .7], [.349, .074, .8, .35, .14, .025, .7],
+    ];
+    const mat = new THREE.MeshStandardMaterial({color: '#fbf6ee', roughness: .5, transparent: true, depthWrite: false, side: THREE.DoubleSide});
+    const px = {value: 1 / 1000};
+    mat.onBeforeCompile = shader => {
+      shader.uniforms.whiskPx = px;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 along;\nattribute vec2 edge;\nuniform float whiskPx;\nvarying float vWhisk;\nvarying float vEdge;')
+        .replace('#include <project_vertex>', `vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+          vec3 wT = (modelViewMatrix * vec4(along, 0.0)).xyz;
+          vec2 wN = normalize(vec2(-wT.y, wT.x) + 1e-6);
+          float wide = edge.y, least = -mvPosition.z * whiskPx * 0.8; // (0.8 of a pixel either side)
+          mvPosition.xy += wN * edge.x * max(wide, least);
+          vWhisk = clamp(wide / least, 0.0, 1.0);
+          vEdge = edge.x;
+          gl_Position = projectionMatrix * mvPosition;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vWhisk;\nvarying float vEdge;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 0.92 * mix(0.25, 1.0, vWhisk) * (1.0 - 0.6 * vEdge * vEdge);');
+    };
+    this.whiskerSides = [];
+    this.whiskers = new THREE.Group();
+    bones.head.add(this.whiskers);
+    const rand = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5; return x - Math.floor(x) - .5; };
+    for (const s of [-1, 1]) {
+      const pivot = new THREE.Vector3(s * .035, .25, .88), P = [], N = [], A = [], E = [], I = [];
+      rows.forEach(([y, off, up, fwd, len, droop, thick], r) => {
+        // (No two alike, and the sides don't mirror each other.)
+        const id = r + (s > 0 ? 20 : 0), L = len * (1 + .16 * rand(id, 1)), brow = r > 7;
+        const root = onFace(s * off, y), d = new THREE.Vector3(s, up + .08 * rand(id, 2), fwd + .1 * rand(id, 3)).normalize();
+        const at = t => root.clone().addScaledVector(d, L * t).add(new THREE.Vector3(0, (brow ? -.5 : 1) * .03 * Math.sin(Math.PI * t) * (1 - t) - droop * t * t, -.045 * t * t)).sub(pivot);
+        const first = P.length / 3;
+        for (let k = 0; k <= SEGS; k++) {
+          const t = k / SEGS, p = at(t), q = at(Math.min(1, t + .02)).sub(at(Math.max(0, t - .02))).normalize();
+          for (const e of [-1, 1]) { P.push(p.x, p.y, p.z); A.push(q.x, q.y, q.z); N.push(s * .2, .8, .55); E.push(e, .00115 * thick * (1 - .9 * t)); }
+          if (k) { const b = first + k * 2; I.push(b - 2, b - 1, b, b, b - 1, b + 1); }
+        }
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute('along', new THREE.Float32BufferAttribute(A, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(E, 2)); g.setIndex(I);
+      const m = new THREE.Mesh(g, mat);
+      m.position.copy(pivot).sub(headPos); m.renderOrder = 2; m.raycast = () => {};
+      m.onBeforeRender = (r, sc, cam) => { const t = r.getRenderTarget(), h = t ? t.height : r.domElement.height; px.value = 2 / (cam.projectionMatrix.elements[5] * h); };
+      this.whiskers.add(m);
+      this.whiskerSides.push({m, s});
+    }
+    this.whiskW = 0;
   }
 
   // The jaw carries the lower lip and chin; the upper lip stays with the head,
@@ -1329,6 +1472,11 @@ export class RealCat {
       // Closed lips leave a hairline gap; keep it a dark lip line.
       this.tongue.visible = m + tg > .03;
       for (const f of this.fangs) f.visible = m + tg > .05;
+    }
+    // Whiskers: fanned forward when she's keen (ears pricked), back when cross or eating.
+    if (this.whiskerSides) {
+      this.whiskW = damp(this.whiskW, clamp(-f.earBack * 1.1 - tg * .2, -.45, .4), 7, dt);
+      for (const w of this.whiskerSides) w.m.rotation.set(0, -w.s * this.whiskW, w.s * (-.12 * m + .05 * this.whiskW));
     }
     for (const [i, ear] of this.ears.entries()) {
       ear.vel += (-170 * ear.twitch - 10 * ear.vel) * dt;

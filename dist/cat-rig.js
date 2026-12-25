@@ -281,7 +281,7 @@ export const BONES_LONGHAIR = {
 export const FACE_LONGHAIR = {
   eyeR: V(-0.061, 0.311, 0.874),
   eyeL: V(0.061, 0.311, 0.874),
-  eyeRadius: new THREE.Vector2(0.024, 0.017),
+  eyeRadius: new THREE.Vector2(0.0285, 0.0215), // (the whole of the model's socket: any smaller, a pale ring of lid showed round the eye)
   mouth: V(0, 0.225, 0.925),
   nose: V(0, 0.261, 0.936),
 };

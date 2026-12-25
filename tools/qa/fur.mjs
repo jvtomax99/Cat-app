@@ -2,7 +2,7 @@
 // run, for before/after. She walks past the study's bright window, turns and
 // comes back (same seed, same steps: the pose matches frame for frame).
 //   LAYERS=9 node tools/qa/fur.mjs     (a phone's full fur; LAYERS=6: quality 2 and 3, a less sharp picture too)
-//   OUT=qa-out/fur TAG=before  ->  <TAG>-<LAYERS>-side.png, -front.png, -front34.png, -away.png, -rear.png, -root.png, -tail.png, -walk.mp4
+//   OUT=qa-out/fur TAG=before  ->  <TAG>-<LAYERS>-side.png, -front.png, -front34.png, -away.png, -rear.png, -root.png, -tail.png, -face.png, -face34.png, -faceside.png, -walk.mp4
 // A phone's screen (390 x 844, three times sharp), the app's own sharpness
 // for that quality step. CLIP=0: stills only. SEC, FPS (8 s at 20).
 // SHOTS=side,front34: only those stills (half a minute). FLAGS: extra page flags. About 2 min; the clip is most of it.
@@ -19,6 +19,8 @@ const set = await page.evaluate(n => { const r = kitten.renderer, c = kitten.cat
 console.log('fur layers', set.layers, 'sharpness', set.sharp);
 // (FUR=0: her coat hidden, the model underneath, for telling a fault in her shape from one in her fur.)
 if (process.env.FUR === '0') await page.evaluate(() => { kitten.cat.fur.visible = false; });
+// (EVAL: something to change first, e.g. 'kitten.cat.skinned.receiveShadow = false'.)
+if (process.env.EVAL) await page.evaluate(process.env.EVAL);
 const WALK = {from: [.9, -1.3], to: [-1.2, -1.3], back: [.5, -1.2]};
 await page.evaluate(W => { const B = kitten.brain, V = kitten.cat.root.position.constructor; B.mode = 'idle'; B.pos.set(W.from[0], 0, W.from[1]); B.heading = -Math.PI / 2;
   window.furGo = () => kitten.walkTo(new V(W.to[0], 0, W.to[1]), () => kitten.walkTo(new V(W.back[0], 0, W.back[1]), () => kitten.setActivity('sit', 1e9), false, true), false, true); }, WALK);
@@ -46,6 +48,11 @@ await step(Math.round(1.4 * 20));
   await still('rear', {focus: f(-.25), yaw: p.h + Math.PI, pitch: .68, dist: dist * .6});
   await still('root', {focus: f(-.3), yaw: p.h + Math.PI + .35, pitch: .3, dist: dist * .3});
   await still('tail', {focus: f(-.42), yaw: p.h + Math.PI / 2 + .5, pitch: .55, dist: dist * .48});
+  // (Her face, close: whiskers, eyes, muzzle.)
+  const h = await page.evaluate(() => { const v = kitten.cat.headCenter(); return [v.x, v.y, v.z]; });
+  await still('face', {focus: h, yaw: p.h + .12, pitch: .06, dist: dist * .3});
+  await still('face34', {focus: h, yaw: p.h + .75, pitch: .06, dist: dist * .3});
+  await still('faceside', {focus: h, yaw: p.h + 1.45, pitch: .06, dist: dist * .34});
 }
 if (process.env.CLIP !== '0') {
   const DIR = name('walk') + '.frames';

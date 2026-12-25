@@ -1557,6 +1557,9 @@ function updateCat(dt, t) {
   const f = brain.face, ex = EXPRESSIONS[currentExpression()] || EXPRESSIONS.content;
   for (const k in ex) f[k] = damp(f[k], ex[k], k === 'mouth' ? 12 : 9, dt);
   const face = {...f};
+  // Her pupils follow the light: narrow upright ovals by day, wide at night;
+  // something exciting still opens them right up.
+  face.pupil = night ? Math.sqrt(face.pupil) : face.pupil ** 2;
   if (t > brain.nextBlink && !pet.sleeping) {
     brain.blinkAt = t;
     brain.blinkDouble = Math.random() < .2;
