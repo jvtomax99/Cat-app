@@ -245,7 +245,11 @@ All of it for the long-haired Mochi only; the first Mochi's `smooth.mjs` and
 - Stairs: at rest she hung in the air, tipped down the slope, paws 40 to 90 cm
   off the steps. Now she turns along one step and settles on it (`treadAt`,
   hall.js; `brain.stair`, app.js); no curling up, rolling over or side
-  washing there.
+  washing there. While she turns, a leg still stretches up to 19 cm for under
+  a second (52 before).
+- Stairs, older: at the foot of the upper flight her body popped up 42 cm in
+  one frame and a paw flew off by metres (`rampAt` began at the step's edge,
+  not half a tread before it; `easeFoot`, not for the first Mochi).
 - Vacuum: sat on it, her back end hung in the air behind. Her middle is now
   over its middle (`rideOffset`, app.js).
 - Bed rim (`bed-rim.mjs`): she sinks a little when a leg runs short (`sag`,

@@ -1534,15 +1534,18 @@ function updateCat(dt, t) {
   else if (brain.perch && !J && ['sit', 'loaf', 'catnap', 'groom', 'land'].includes(a)) desiredHeading = a === 'catnap' && brain.napFace != null && brain.perch === 'shelfHigh' ? brain.napFace : PERCHES[brain.perch].face;
   // On a flight of stairs, anything but walking she does along one step, side
   // on to the way up: a step is half her length, and settled down the slope
-  // she hung over it with her legs in the air. (Once turned, her body comes
-  // down on to that step, `stairW`; she sits or lies down only then.)
+  // she hung over it with her legs in the air. (As she turns, her body
+  // comes down on to that step, `stairW`; she sits or lies down once round.)
   brain.stair = LONGHAIR && place === hall && !brain.perch && !J && !pc && a !== 'walk' ? hall.treadAt(brain.pos.x, brain.pos.z, brain.elevation) : null;
+  let turned = 0;
   if (brain.stair) {
     desiredHeading = brain.stair.face;
     brain.pos.x += clamp(brain.stair.x - brain.pos.x, -.25 * dt, .25 * dt);
-    if (Math.abs(Math.atan2(Math.sin(desiredHeading - brain.heading), Math.cos(desiredHeading - brain.heading))) < .3) brain.stairDown = true;
+    turned = brain.stairDown ? 1 : 1 - smoothstep(Math.abs(Math.atan2(Math.sin(desiredHeading - brain.heading), Math.cos(desiredHeading - brain.heading))), .3, 1.5);
+    if (turned >= 1) brain.stairDown = true;
   } else brain.stairDown = false;
-  brain.stairW = damp(brain.stairW || 0, brain.stairDown ? 1 : 0, 6, dt);
+  // (Eased at both ends, or getting up starts with a jolt.)
+  brain.stairW1 = damp(brain.stairW1 || 0, turned, 10, dt); brain.stairW = damp(brain.stairW || 0, brain.stairW1, 10, dt);
   // Settled to watch something (the fire, say): she faces it.
   if (desiredHeading === null && brain.faceAt && !brain.perch && !J && ['sit', 'loaf', 'catnap', 'groom'].includes(a)) desiredHeading = angleTo(brain.pos, brain.faceAt);
   // In the kitchen's tent she lies along it, facing out of the front.
@@ -1589,6 +1592,7 @@ function updateCat(dt, t) {
     // In the hall, on the stairs or either floor: her body's height is the
     // stairs' line under her hips (behind her root), and she tilts by the
     // slope from there to her shoulders; each paw finds its own step.
+    if (place === hall) hall.easeFoot = LONGHAIR;
     const sn = Math.sin(brain.heading), cs = Math.cos(brain.heading), ref = brain.elevation;
     const hy = place.rampAt(brain.pos.x - sn * HIPS_BACK, brain.pos.z - cs * HIPS_BACK, ref), fy = place.rampAt(brain.pos.x + sn * .15, brain.pos.z + cs * .15, ref);
     brain.elevation = Math.abs(hy - ref) > .6 ? damp(ref, hy, 8, dt) : hy;
@@ -1822,7 +1826,8 @@ function updateCat(dt, t) {
     tailBounds: !brain.perch && brain.elevation > .05 && Math.hypot(brain.pos.x - bed.position.x, brain.pos.z - bed.position.z) < place.bedRadius ? {x: bed.position.x, z: bed.position.z, r: place.bedRadius} : null,
     tailSolids: tailSolids(),
     // (On the hall's stairs: the step under each paw, and the slope.)
-    ground: place.rampAt && !J && !brain.perch ? stairGround : place === room && !J && !brain.perch && Math.hypot(brain.pos.x - bed.position.x, brain.pos.z - bed.position.z) < room.bedR + 1.2 ? bedGround : null, rim: place === room, slope: brain.slope || 0,
+    // (Turned along a step, she's level.)
+    ground: place.rampAt && !J && !brain.perch ? stairGround : place === room && !J && !brain.perch && Math.hypot(brain.pos.x - bed.position.x, brain.pos.z - bed.position.z) < room.bedR + 1.2 ? bedGround : null, rim: place === room, slope: (brain.slope || 0) * (1 - (place === hall && brain.stairW || 0)),
   });
 
   // Screen anchor above the head for particles, and the face's rough

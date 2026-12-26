@@ -534,7 +534,11 @@ export class Hall {
     // in and out over the first and last half step.)
     const lift = (y, lo, hi) => y + Math.max(0, Math.min(STAIR_LIFT * S.rise, y - lo, hi - y));
     if (ref < HALF + .6 && z >= S.lowZ[0] - .3 && x > S.x0 - S.tread / 2 && x < l0) return lift(Math.min(HALF, (x - S.x0 + S.tread / 2) * k), 0, HALF);
-    if (ref > HALF - .6 && ref < H.up + .6 && z > -.05 && z <= S.highZ[1] + .3 && x > UPX - S.tread / 2 && x < l0) return lift(Math.min(H.up, HALF + (l0 - x + S.tread / 2) * k), HALF, H.up);
+    // (The line of the upper flight begins half a tread before its first step,
+    // as the lower one's does: begun at the step, she popped up 42 cm in one
+    // frame and a paw aimed at a step out of reach flew off. `easeFoot`: not
+    // for the first Mochi, whose movement is kept as it was.)
+    if (ref > HALF - .6 && ref < H.up + .6 && z > -.05 && z <= S.highZ[1] + .3 && x > UPX - S.tread / 2 && x < l0 + (this.easeFoot ? S.tread / 2 : 0)) return lift(Math.min(H.up, HALF + (l0 - x + S.tread / 2) * k), HALF, H.up);
     return this.groundAt(x, z, ref);
   }
   // The way up the stairs (or down: the same, backwards): from the foot,
