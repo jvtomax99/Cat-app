@@ -1126,8 +1126,10 @@ export class RealCat {
   addWhiskersLonghair(bones, pos) {
     const headPos = BONES.head[1], SEGS = 14;
     const onFace = (x, y) => { // the skin's front at (x, y)
+      // (The model has few points on the smooth muzzle: look a little wider
+      // until one turns up, or the whisker would start inside her head.)
       let best = .8;
-      for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < .006 && Math.abs(pos.getY(i) - y) < .006 && pos.getZ(i) > best) best = pos.getZ(i);
+      for (let r = .006; best === .8 && r < .03; r += .003) for (let i = 0; i < pos.count; i++) if (pos.getZ(i) > best && Math.hypot(pos.getX(i) - x, pos.getY(i) - y) < r) best = pos.getZ(i);
       return new THREE.Vector3(x, y, best - .003);
     };
     // [height, out from the middle, rise, forward, length, droop, thickness]
@@ -1139,7 +1141,7 @@ export class RealCat {
       // Two above each eye.
       [.352, .062, 1.1, .5, .12, .02, .7], [.349, .074, .8, .35, .14, .025, .7],
     ];
-    const mat = new THREE.MeshStandardMaterial({color: '#fbf6ee', roughness: .5, transparent: true, depthWrite: false, side: THREE.DoubleSide});
+    const mat = new THREE.MeshStandardMaterial({color: '#fbf6ee', roughness: .5, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true});
     const px = {value: 1 / 1000};
     mat.onBeforeCompile = shader => {
       shader.uniforms.whiskPx = px;
@@ -1466,7 +1468,7 @@ export class RealCat {
     const calm = tail.calm || 0, stride = tail.stride || 0;
     const mood = Math.sin(t * .37) + Math.sin(t * .23 + 1.7) + .8 * Math.sin(t * .61 + .4);
     const amp = tail.amp * (1 + calm * (.12 + 1.1 * THREE.MathUtils.smoothstep(mood, .3, 1.7) - 1));
-    const flick = calm * this.tailFlick(t);
+    const flick = tail.still ? 0 : calm * this.tailFlick(t);
     for (let i = 0; i < 8; i++) {
       const k = i / 7;
       const beat = Math.sin((tail.beat ?? t * tail.speed * 2) - i * .55);

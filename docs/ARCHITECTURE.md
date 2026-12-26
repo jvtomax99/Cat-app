@@ -350,7 +350,8 @@ Pictures from Runway (painting, window view) in `models/bedroom/src/`. The Meshy
   where it is. Shapes: `box`, `cyl`, `rbox` (turned box, the tent).
 - **No tail joint jumps**: after that, `MotionRig` lets each one turn at most
   9 rad/s toward where it should be (`tailWas`), then clears floor and
-  furniture once more. Without the second clearing it went through the lamp.
+  furniture once more (without that it went through the lamp), never past
+  13 rad/s in all.
 - The motion rig resets the jaw and ears each frame (otherwise rotations pile up).
 - Random choices make runs differ: seed `Math.random` (QA `open({seed})`).
   `setTimeout` and `performance.now` are real time: in QA they're put on

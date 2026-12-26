@@ -168,6 +168,13 @@ within the `docs/QA.md` targets; the first Mochi's numbers unchanged.
   and then; walking, it swings once a stride. It used to jump 95 degrees in
   one frame when a greeting began or ended (`tailUp` was on or off): now it
   swings there (`tailNow`, motion-cat.js), 4 degrees a frame. Furniture can
-  still want a joint elsewhere at once: at most 9 rad/s (`tailWas`, motion.js).
+  still want a joint elsewhere at once: at most 13 rad/s (`tailWas`, motion.js).
+  Worst turn of a joint in one frame, walking, jumping, going to sleep: 106,
+  138 and 177 degrees before, 12 now. The price: the tip brushed a kitchen
+  chair by 3 cm for a moment in one 40 s run.
+- Reviewer check (41484ee..47981f8), fixed: four whiskers rooted inside her
+  head, the tail still jumping up to 37 degrees, the first Mochi's pupils
+  changed too, a body turn already under way following a glance, idle sway
+  and flicks with Reduce Motion on, whiskers set up again every frame.
 - Not better: jumps (head 207 m/s2, as before). Paws still slide a few cm
   when she sets off while turning, as before.

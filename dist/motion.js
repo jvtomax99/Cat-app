@@ -238,8 +238,11 @@ export class MotionRig {
     const tail = this.tailBones ??= [0, 1, 2, 3, 4, 5, 6, 7].map(i => this.B['tail' + i].quaternion);
     if (this.tailWas && dt > 0) {
       let late = false;
-      tail.forEach((q, i) => { const was = this.tailWas[i]; if (was.angleTo(q) > 9 * dt) { late = true; q.copy(was.rotateTowards(q, 9 * dt)); } });
+      tail.forEach((q, i) => { const was = this.tailWas[i]; if (was.angleTo(q) > 9 * dt) { late = true; q.copy(_q.copy(was).rotateTowards(q, 9 * dt)); } });
       if (late) { this.B.tail0.updateMatrixWorld(true); if (contact) this.tailOnFloor(); if (s.tail?.solids?.length) this.clearTail(s.tail.solids); }
+      // (That can jump too: a little faster still, then no more, even if it
+      // brushes something for a frame or two.)
+      tail.forEach((q, i) => { const was = this.tailWas[i]; if (was.angleTo(q) > 13 * dt) q.copy(was.rotateTowards(q, 13 * dt)); });
     }
     this.tailWas ??= tail.map(q => q.clone());
     tail.forEach((q, i) => this.tailWas[i].copy(q));
@@ -317,7 +320,7 @@ export class MotionRig {
     const P = cat.pose, tl = s.tail || {};
     P.tailLift = tl.lift ?? -.55; P.tailCurl = tl.curl ?? .2; P.tailSide = tl.side ?? 0;
     cat.tailUp = tl.up || 0;
-    cat.poseTail(t, {amp: tl.amp ?? .2, speed: tl.speed ?? 1.2, beat: tl.beat, calm: tl.calm, stride: tl.stride, phase: tl.phase});
+    cat.poseTail(t, {amp: tl.amp ?? .2, speed: tl.speed ?? 1.2, beat: tl.beat, still: tl.still, calm: tl.calm, stride: tl.stride, phase: tl.phase});
     cat.root.updateMatrixWorld(true);
     if (tl.floor > 0) this.drapeTail(tl.floor, tl.wrap ?? 1, tl.radius ?? .2, pel, tl.bounds);
   }

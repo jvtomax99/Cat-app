@@ -416,7 +416,7 @@ export class MotionCat {
     // At rest she's never quite still: her weight drifts from one side to the
     // other and her back gives with it, too slowly to see as a movement.
     const rest = (1 - wwE) * (air || riding || ctl.swat > .02 || (ctl.reach?.dip || 0) > .02 ? 0 : LYING.has(name) ? .25 : 1);
-    this.restW = damp(this.restW || 0, rest, 3, dt);
+    this.restW = damp(this.restW || 0, ctl.still ? 0 : rest, 3, dt);
     const sway = drift(t, 0) * this.restW;
     pelvis.pos.x += .007 * sway; pelvis.roll += .018 * sway; pelvis.yaw += .02 * drift(t, 3) * this.restW;
     const chestRoll = .03 * ((sw.RF || 0) - (sw.LF || 0)) * ww;
@@ -527,7 +527,7 @@ export class MotionCat {
       neckShare: .5 + .25 * rw, headLevel: {y: this.headAvg, w: .9 * rw}, headSide: {x: this.headSideAvg, w: .85 * wwE * (1 - rw) * smoother((t - (this.airAt ?? -9) - .6) / .5)},
       scap: {L: scapFor('LF'), R: scapFor('RF')},
       paws,
-      tail: {lift: lerp(c.tailLift, 0, stream) + this.tailBob, curl: lerp(c.tailCurl, .04, stream), side: c.tailSide + this.tailLag, up: T.up, amp: T.amp, speed: T.speed, beat: T.beat, calm: T.calm * (1 - wwE), stride: wwE * (1 - rw), phase: this.phase,
+      tail: {lift: lerp(c.tailLift, 0, stream) + this.tailBob, curl: lerp(c.tailCurl, .04, stream), side: c.tailSide + this.tailLag, up: T.up, amp: T.amp, speed: T.speed, beat: T.beat, calm: T.calm * (1 - wwE), still: ctl.still, stride: wwE * (1 - rw), phase: this.phase,
         floor: air ? 0 : c.tailFloor, wrap: c.tailWrap, radius: c.tailR, bounds: ctl.tailBounds, solids: ctl.tailSolids},
       breathe: breath, face: ctl.face, look: ctl.look,
     };

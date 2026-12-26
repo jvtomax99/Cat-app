@@ -1500,9 +1500,9 @@ function updateCat(dt, t) {
     // Settled: the body only turns once the head has been turned well round
     // for a moment, and then just until she faces what she's watching.
     // (An idle look about the room is only a turn of the head.)
-    if (Math.abs(brain.head.yaw) > .42 && !(brain.idleLook?.away && t < brain.idleLook.until)) brain.bodyWait ??= t + .6; else brain.bodyWait = null;
+    if (Math.abs(brain.head.yaw) > .42 && !brain.glancing) brain.bodyWait ??= t + .6; else brain.bodyWait = null;
     if (brain.bodyWait !== null && t > brain.bodyWait) brain.bodyTurning = true;
-    if (Math.abs(brain.head.yaw) < .1) brain.bodyTurning = false;
+    if (Math.abs(brain.head.yaw) < .1 || brain.glancing) brain.bodyTurning = false;
     if (brain.bodyTurning) desiredHeading = angleTo(brain.pos, brain.headGaze);
   }
   if (desiredHeading !== null) {
@@ -1560,7 +1560,7 @@ function updateCat(dt, t) {
   const face = {...f};
   // Her pupils follow the light: narrow upright ovals by day, wide at night;
   // something exciting still opens them right up.
-  face.pupil = night ? Math.sqrt(face.pupil) : face.pupil ** 2;
+  if (LONGHAIR) face.pupil = night ? Math.sqrt(face.pupil) : face.pupil ** 2;
   if (t > brain.nextBlink && !pet.sleeping) {
     brain.blinkAt = t;
     brain.blinkDouble = Math.random() < .2;
@@ -1593,6 +1593,7 @@ function updateCat(dt, t) {
 
   // --- Head and eyes -----------------------------------------------------------
   let gazeTarget;
+  brain.glancing = false; // (an idle look about the room, below)
   if (brain.mode === 'play') gazeTarget = toy.position;
   else if (a === 'eat') gazeTarget = brain.eatAt || tmpV2.copy(bowl.position).setY(0);
   else if (a === 'drink') gazeTarget = brain.eatAt || tmpV2.copy(fountain.position).setY(.2);
@@ -1605,7 +1606,7 @@ function updateCat(dt, t) {
     // the room for a while, one ear turning to it first, then back to you.
     const L = brain.idleLook ??= {until: t + rand(4, 8), away: false, at: new THREE.Vector3()};
     if (t > L.until) {
-      L.away = !L.away && ['sit', 'loaf', 'poise'].includes(a) && brain.mode === 'idle' && t - brain.pointerAt > 5;
+      L.away = !L.away && !reduceMotion && ['sit', 'loaf', 'poise'].includes(a) && brain.mode === 'idle' && t - brain.pointerAt > 5;
       L.until = t + (L.away ? rand(1.4, 4) : rand(3, 8));
       if (L.away) {
         const side = Math.random() < .5 ? -1 : 1, h = brain.heading + side * rand(.35, 1.15), d = rand(1.5, 4);
@@ -1613,7 +1614,8 @@ function updateCat(dt, t) {
         cat.turnEar(side > 0 ? 1 : 0, .8, 1.6);
       }
     }
-    gazeTarget = L.away && brain.mode === 'idle' && t - brain.pointerAt > 2.2 ? L.at : camera.position;
+    brain.glancing = L.away && brain.mode === 'idle';
+    gazeTarget = brain.glancing ? L.at : camera.position;
   }
   // Eyes first: they jump to whatever caught her attention. The head
   // follows a beat later and more slowly; the body (above) last of all.
@@ -1737,6 +1739,7 @@ function updateCat(dt, t) {
     pose, poseRate, walk, wiggle: wiggle * motion, lift: lift * motion, knead, purr: knead && pet.sound,
     sprint: a === 'walk' && typeof brain.run === 'number' && brain.run >= 2.5,
     groom: a === 'groom', swat, swatReach, swatLean, swatAt: a === 'swat' ? brain.swatAt : null, head: brain.head, reach: brain.reach, look: brain.look, face, tail,
+    still: reduceMotion, // (no idle swaying or flicks)
     tailUp: t < brain.tailUpUntil && !['sleep', 'belly', 'loaf'].includes(a) ? 1 : 0,
     // (For the new movement: how far through a jump she is, which way, and
     // whether she's riding the vacuum.)
