@@ -111,6 +111,8 @@ vec3 cleanMuzzle(vec3 base, vec3 p) {
   return mix(base, max(base, vec3(0.72, 0.66, 0.6)), 1.0 - smoothstep(0.75, 1.0, d));
 }
 `;
+// Light gets about inside long fur: its shaded side, chest and belly, is never as dark as a smooth skin's would be.
+const FUR_GLOW = 'normal = normalize(normal + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * 0.36 * vFurBase.a);\n';
 const eyeFragment = CLEAN_MUZZLE + /* glsl */`
 varying vec3 vBind;
 uniform vec3 eyeR;
@@ -128,7 +130,9 @@ uniform float retouchOn; // the first Mochi's face only
 uniform vec3 lidRing[32]; // 16 directions around each eye: right eye, then left
 uniform vec3 lidMid[2];   // each lid's overall colour
 uniform vec3 lidDark;
+uniform mat3 headTurn;
 float eyeMask = 0.0;
+vec3 eyeDome = vec3(0.0, 0.0, 1.0); // which way a smooth eyeball faces here, in her head's own directions
 float lidMask = 0.0; // where the lid fur is painted (its normal-map detail is ignored there)
 
 vec3 lidColorAt(float a, float side) {
@@ -240,6 +244,7 @@ vec4 drawEye(vec3 p, vec3 c, float side) {
   // texture around the eye, so a closed eye never looks sunken.
   float region = 1.0 - smoothstep(mix(1.3, 0.9, eyeOpen), mix(1.68, 1.12, eyeOpen), r);
   eyeMask = max(eyeMask, region * inside);
+  eyeDome = vec3(e.x * side * 0.4, e.y * 0.3, 1.0);
   lidMask = max(lidMask, region * (1.0 - inside));
   return vec4(outc, region);
 }
@@ -333,6 +338,7 @@ const COLLAR = {
   first: {at: .5, up: -.02, r: .14, band: .017, wide: 1, flat: 1.3, tilt: -.25, tag: .024, bow: .8, out: .01, drop: 0},
 };
 const _swayP = new THREE.Vector3(), _swayV = new THREE.Vector3(), _swayK = new THREE.Vector3(), _swayQ = new THREE.Matrix4(), _swayM = new THREE.Matrix3();
+const _mHead = new THREE.Matrix4();
 export class RealCat {
   // opts.rig: 2 for the motion trial's rig (shoulder blades, new weights).
   // opts.model: 'longhair' for the long-haired candidate (docs/mochi-longhair).
@@ -351,7 +357,7 @@ export class RealCat {
       eyeR: {value: FACE.eyeR.clone()}, eyeL: {value: FACE.eyeL.clone()}, eyeRadius: {value: FACE.eyeRadius.clone()},
       mouthPos: {value: FACE.mouth.clone()},
       eyeOpen: {value: .9}, eyeHappy: {value: 0}, eyePupil: {value: .4}, eyeLook: {value: new THREE.Vector2()},
-      eyeSparkle: {value: .5}, mouthOpen: {value: 0}, tongueOut: {value: 0}, retouchOn: {value: this.longhair ? 0 : 1},
+      eyeSparkle: {value: .5}, headTurn: {value: new THREE.Matrix3()}, mouthOpen: {value: 0}, tongueOut: {value: 0}, retouchOn: {value: this.longhair ? 0 : 1},
       lidRing: {value: Array.from({length: 32}, () => new THREE.Color(0.25, 0.16, 0.12))},
       lidMid: {value: [new THREE.Color(0.25, 0.16, 0.12), new THREE.Color(0.25, 0.16, 0.12)]},
       lidDark: {value: new THREE.Color(0.12, 0.07, 0.045)},
@@ -422,6 +428,7 @@ export class RealCat {
     this.model.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(list);
     skinned.bind(skeleton, skinned.matrixWorld);
+    this.headBindInverse = skeleton.boneInverses[skeleton.bones.indexOf(this.bones.head)];
     this.skinned = skinned;
     this.patchSkin(material);
     this.addFur(skinned, material);
@@ -624,15 +631,20 @@ export class RealCat {
       for (let j = 0; j < 3; j++) C[w * 3 + j] += c[j];
     }
     for (let i = 0; i < N; i++) if (count[i]) for (let j = 0; j < 3; j++) { C[i * 3 + j] /= count[i]; Q[i * 3 + j] /= count[i]; }
-    const tri = new Uint32Array(idx.count); for (let t = 0; t < idx.count; t++) tri[t] = weld[idx.getX(t)];
+    // (Only the triangles that touch the long coat: the rest never move.)
+    const near = []; for (let t = 0; t < idx.count; t += 3) { const a = weld[idx.getX(t)], b = weld[idx.getX(t + 1)], c = weld[idx.getX(t + 2)]; if (soft[a] || soft[b] || soft[c]) near.push(a, b, c); }
+    const tri = Uint32Array.from(near), live = []; for (let i = 0; i < N; i++) if (soft[i] > 0) live.push(i);
     for (let t = 0; t < tri.length; t++) deg[tri[t]] += 2;
     const blur = (A, amount) => {
       sum.fill(0);
       for (let t = 0; t < tri.length; t += 3) {
         const a = tri[t] * 3, b = tri[t + 1] * 3, c = tri[t + 2] * 3;
-        for (let j = 0; j < 3; j++) { const x = A[a + j], y = A[b + j], z = A[c + j]; sum[a + j] += y + z; sum[b + j] += x + z; sum[c + j] += x + y; }
+        const ax = A[a], ay = A[a + 1], az = A[a + 2], bx = A[b], by = A[b + 1], bz = A[b + 2], cx = A[c], cy = A[c + 1], cz = A[c + 2];
+        sum[a] += bx + cx; sum[a + 1] += by + cy; sum[a + 2] += bz + cz;
+        sum[b] += ax + cx; sum[b + 1] += ay + cy; sum[b + 2] += az + cz;
+        sum[c] += ax + bx; sum[c + 1] += ay + by; sum[c + 2] += az + bz;
       }
-      for (let i = 0; i < N; i++) if (deg[i] && soft[i] > 0) { const k = amount * soft[i]; for (let j = 0; j < 3; j++) A[i * 3 + j] += (sum[i * 3 + j] / deg[i] - A[i * 3 + j]) * k; }
+      for (const i of live) if (deg[i]) { const k = amount * soft[i]; for (let j = 0; j < 3; j++) A[i * 3 + j] += (sum[i * 3 + j] / deg[i] - A[i * 3 + j]) * k; }
     };
     // (A step in and a smaller step back out each time: smooth, but not shrunk.)
     for (let k = 0; k < 6; k++) { blur(P, .6); blur(P, -.62); }
@@ -649,6 +661,11 @@ export class RealCat {
       pos.setXYZ(i, P[w * 3], P[w * 3 + 1], P[w * 3 + 2]);
       nor.setXYZ(i, Q[w * 3] / l, Q[w * 3 + 1] / l, Q[w * 3 + 2] / l);
     }
+    // The model has a pinhole beside her nose that you could see through, a
+    // dark nick on the white: its corners meet in the middle.
+    const HOLE = [.030, .268, .922], rim = []; let hx = 0, hy = 0, hz = 0;
+    for (let i = 0; i < N; i++) if (Math.hypot(pos.getX(i) - HOLE[0], pos.getY(i) - HOLE[1], pos.getZ(i) - HOLE[2]) < .0052) { rim.push(i); hx += pos.getX(i); hy += pos.getY(i); hz += pos.getZ(i); }
+    for (const i of rim) pos.setXYZ(i, hx / rim.length, hy / rim.length, hz / rim.length);
     pos.needsUpdate = nor.needsUpdate = true;
     geometry.setAttribute('furBase', new THREE.BufferAttribute(base, 4));
   }
@@ -793,12 +810,12 @@ export class RealCat {
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.2, eyeMask);')
         // The model's normal map still holds the sculpted socket of the
         // original open eye; under the lid fur it would draw a ring.
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + (this.longhair ? 'if (vFurBase.a > 0.5) normal = normalize(vNormal); // (not turned round on the back of a flake: lit from the wrong side, the folds showed as pale specks)\n' : '') + 'vec3 lidBaseNormal = normal;\n' + (this.longhair ? `float tailRootMask = 1.0 - smoothstep(0.1, 0.2, distance(vBind, vec3(${BONES2.tail1[1].toArray().map(v => v.toFixed(3)).join(', ')}))); // (the model's normal map still holds the collar that was round her tail's root)` : 'float tailRootMask = 0.0;'))
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, lidBaseNormal, max(lidMask, tailRootMask)));' + (this.longhair ? '\nnormal = normalize(mix(normal, lidBaseNormal, max(eyeMask, vFurBase.a * 0.8))); // (and the glints carved into the eye it was made with, and the coat\'s flakes)' : ''));
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + (this.longhair ? 'if (vFurBase.a > 0.5) normal = normalize(vNormal); // (not turned round on the back of a flake: lit from the wrong side, the folds showed as pale specks)\n' + FUR_GLOW : '') + 'vec3 lidBaseNormal = normal;\n' + (this.longhair ? `float tailRootMask = 1.0 - smoothstep(0.1, 0.2, distance(vBind, vec3(${BONES2.tail1[1].toArray().map(v => v.toFixed(3)).join(', ')}))); // (the model's normal map still holds the collar that was round her tail's root)` : 'float tailRootMask = 0.0;'))
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, lidBaseNormal, max(lidMask, tailRootMask)));' + (this.longhair ? '\nnormal = normalize(mix(normal, lidBaseNormal, vFurBase.a * 0.8)); // (and the coat\'s flakes)\nnormal = normalize(mix(normal, normalize(mat3(viewMatrix) * headTurn * eyeDome), eyeMask)); // (the eye it was made with is carved in facets, which glinted; hers is a smooth ball)' : ''));
       // (Skin under long fur doesn't shine; the hair does.)
       if (this.longhair) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - vFurBase.a;\nreflectedLight.indirectSpecular *= 1.0 - vFurBase.a;');
     };
-    material.customProgramCacheKey = () => this.longhair ? 'mochi-skin9' : 'mochi-skin3';
+    material.customProgramCacheKey = () => this.longhair ? 'mochi-skin12' : 'mochi-skin3';
     material.needsUpdate = true;
   }
 
@@ -967,7 +984,7 @@ export class RealCat {
           // (A lock is lighter along its middle and shaded where it tucks under its neighbours.)
           if (furTuft >= 0.0) diffuseColor.rgb *= mix(0.8, 1.12, (1.0 - smoothstep(0.08, 0.5, furLock)) * (0.4 + 0.6 * vLayer));
           // (The same for the coat's tufts, gentler: shaded where one comes out from under the next.)
-          diffuseColor.rgb *= mix(1.0, mix(0.7, 1.13, furMid * furTip), furGroup);
+          diffuseColor.rgb *= mix(1.0, mix(0.78, 1.14, furMid * furTip), furGroup);
           furShine = vLayer * smoothstep(0.004, 0.02, vFurLen) * mix(0.45, 0.45 + 0.9 * furMid * furTip, furGroup);` : `#include <map_fragment>
           if (vFurLen < 0.002) discard;
           vec2 furG = vMapUv * vec2(furDensity);
@@ -983,9 +1000,10 @@ export class RealCat {
       if (long) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `float furRim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0) * vLayer;
           diffuseColor.rgb += (diffuseColor.rgb * 0.7 + vec3(0.035, 0.022, 0.013)) * furRim;
           #include <lights_physical_fragment>`)
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + FUR_GLOW)
         .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + furLight);
     };
-    m.customProgramCacheKey = () => long ? 'mochi-fur-long19' : 'mochi-fur';
+    m.customProgramCacheKey = () => long ? 'mochi-fur-long21' : 'mochi-fur';
     this.furUniforms = u;
     // Soft-edged hairs at next to no cost: the screen's edge smoothing keeps
     // several samples a pixel, and a hair covers as many of them as it is
@@ -1230,6 +1248,8 @@ export class RealCat {
 
   headTop(target = new THREE.Vector3()) { return this.head.localToWorld(target.set(0, .34, .05)); }
   headCenter(target = new THREE.Vector3()) { return this.head.localToWorld(target.set(0, .06, .12)); }
+  // Each ear turns by itself toward a sound and stays there a moment (side: 0 right, 1 left; way: 1 out and back, -1 forward).
+  turnEar(i, way, hold = 1.2) { const e = this.ears[i]; e.aim = way; e.hold = hold; }
   twitchEar(i, strength = 1) { this.ears[i].vel += (Math.random() < .5 ? -10 : 8) * strength; }
 
   /**
@@ -1423,6 +1443,14 @@ export class RealCat {
     return L;
   }
 
+  // A flick of the tail's tip every few seconds, one way, then a smaller one back.
+  tailFlick(t) {
+    const F = this.flick ||= {at: t + 2, side: 1, next: 0};
+    if (t > F.at + 1.2) { F.at = t + 1.5 + Math.random() * 6; F.side = Math.random() < .5 ? -1 : 1; }
+    const u = t - F.at;
+    return u < 0 ? 0 : F.side * Math.sin(u * 8.5) * Math.exp(-3.2 * u) * Math.min(1, u * 8) * Math.max(0, 1 - u / 1.2) * 1.5;
+  }
+
   poseTail(t, tail) {
     const P = this.pose, B = this.bones;
     let parentQ = _pq.identity();
@@ -1432,9 +1460,17 @@ export class RealCat {
     let pitch = P.tailLift + (1.3 - P.tailLift) * up, yaw = 0;
     const curl = P.tailCurl + (-.16 - P.tailCurl) * up, side = P.tailSide * (1 - up);
     const lag = this.tailLag(t);
+    // At ease (tail.calm) the tail mostly lies still: now and then a slow
+    // sweep, and a flick of just the tip, instead of a steady beat.
+    // Walking (tail.stride), it swings with her hips, once a stride.
+    const calm = tail.calm || 0, stride = tail.stride || 0;
+    const mood = Math.sin(t * .37) + Math.sin(t * .23 + 1.7) + .8 * Math.sin(t * .61 + .4);
+    const amp = tail.amp * (1 + calm * (.12 + 1.1 * THREE.MathUtils.smoothstep(mood, .3, 1.7) - 1));
+    const flick = calm * this.tailFlick(t);
     for (let i = 0; i < 8; i++) {
       const k = i / 7;
-      const sway = Math.sin(t * tail.speed * 2 - i * .55) * tail.amp * (.25 + k) * .35 * (1 - up * .7) + up * Math.sin(t * 24 - i) * .02 * k;
+      const beat = Math.sin((tail.beat ?? t * tail.speed * 2) - i * .55);
+      const sway = (stride ? beat + (Math.sin(Math.PI * 2 * (tail.phase || 0) - i * .5) - beat) * stride : beat) * amp * (.25 + k) * .35 * (1 - up * .7) + flick * Math.max(0, i - 3) * .16 + up * Math.sin(t * 24 - i) * .02 * k;
       yaw += (i === 0 ? 0 : side * .14) + sway + lag.yaw * k / 4;
       if (i > 0) pitch += curl * (.4 + k) + lag.pitch * k / 4;
       // Direction in the hips' frame: straight back is -z, rotated by pitch/yaw.
@@ -1456,6 +1492,7 @@ export class RealCat {
     u.eyePupil.value = clamp(f.pupil, 0, 1);
     u.eyeLook.value.set(look.x, look.y);
     u.eyeSparkle.value = f.sparkle;
+    if (u.headTurn) u.headTurn.value.setFromMatrix4(_mHead.multiplyMatrices(this.bones.head.matrixWorld, this.headBindInverse));
     const m = clamp(f.mouth, 0, 1), tg = clamp(f.tongue || 0, 0, 1);
     u.mouthOpen.value = m;
     u.tongueOut.value = tg;
@@ -1481,11 +1518,16 @@ export class RealCat {
     for (const [i, ear] of this.ears.entries()) {
       ear.vel += (-170 * ear.twitch - 10 * ear.vel) * dt;
       ear.twitch += ear.vel * dt;
+      // (Listening: now and then one ear swings round on its own and holds.
+      // Quick to turn, as an ear is, slow to come back.)
+      ear.hold = (ear.hold ?? 1 + i) - dt;
+      if (ear.hold < 0) { const listen = !ear.aim && Math.random() < .55; ear.aim = listen ? (Math.random() < .7 ? .4 + .6 * Math.random() : -.5) : 0; ear.hold = listen ? .6 + Math.random() * 2 : 1.2 + Math.random() * 4; }
+      ear.turn = damp(ear.turn || 0, (ear.aim || 0) * (f.open < .05 ? .4 : 1), ear.aim ? 14 : 5, dt);
       const name = i === 0 ? 'earR' : 'earL';
       // (The new rig's ears carry only the ear itself, not the crown, so a
       // flick turns them a little further to show as much.)
       const tw = this.opts.rig === 2 ? 1.6 : 1;
-      B[name].quaternion.multiply(_q.setFromEuler(_e.set(-(f.earBack + ear.twitch * .5 * tw), 0, -ear.s * (f.earOut + ear.twitch * .2 * tw))));
+      B[name].quaternion.multiply(_q.setFromEuler(_e.set(-(f.earBack + ear.twitch * .5 * tw), ear.s * ear.turn * .75, -ear.s * (f.earOut + ear.twitch * .2 * tw))));
     }
   }
 }
