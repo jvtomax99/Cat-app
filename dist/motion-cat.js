@@ -138,6 +138,9 @@ const TRACK = .42;
 // from how far through its swing a paw coming down counts.
 const SAG_W = 20, SAG_EARLY = .06, SAG_U = .7;
 const SWING_MAX = .36;
+// Going down stairs, her front paws are set down this much nearer (m): further
+// out, the step was past the end of her leg.
+const DOWN_IN = .18;
 // Slow, never quite repeating drift, about -1 to 1: for small shifts at rest.
 const drift = (t, k) => (Math.sin(t * .43 + k) + Math.sin(t * .27 + k * 2.3) + .6 * Math.sin(t * .71 + k * 4.1)) / 2.6;
 const _m = new THREE.Vector3(), _s = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);
@@ -191,6 +194,9 @@ export class MotionCat {
     else if (k === 'LH') { out.x += c.lhx; out.z += c.lhz; }
     else { out.x += c.rhx; out.z += c.rhz; }
     out.x *= 1 - TRACK * (this.trackW || 0);
+    // (Tilted along a flight of stairs she covers less of it from front to
+    // back: her front paws belong under her shoulders, not a step further on.)
+    if (k[1] === 'F' && this.tiltCos < 1) { const z = this.home0.LH.z; out.z = z + (out.z - z) * this.tiltCos - this.downIn; }
     return out;
   }
 
@@ -247,6 +253,8 @@ export class MotionCat {
     this.lastJumped = jumped;
     if (jumped) { for (const k of PAWS) this.paws[k].pos = null; this.vel.set(0, 0, 0); this.yawRate = 0; }
     const speed = this.vel.length();
+    this.tiltCos = this.cat.longhair && ctl.tread ? Math.cos(ctl.slope || 0) : 1;
+    this.downIn = this.tiltCos < 1 ? DOWN_IN * clamp(-ctl.slope / .69, 0, 1) : 0;
     const air = ctl.air >= 0 || (ctl.lift || 0) > .03;
     const J = ctl.air >= 0 ? ctl.jump : null;
     // (The jump's own speed ends with it: her legs took it up. Read as
@@ -427,6 +435,14 @@ export class MotionCat {
             const dist = early ? ahead * speed : ((1 - u) * (1 - duty) + duty / 2) * stride * (front ? 1 - .3 * runW : 1) * (speed / Math.max(gait, .05));
             const to = rootPos.clone().addScaledVector(speed > .05 ? this.vel.clone().divideScalar(speed) : fwdW, walking ? dist : 0)
               .add(local.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
+            // (On stairs, on to the middle of a step, the one it was making for
+            // when it set off: set down against the riser or half over the edge,
+            // the step was up to half a riser off her body's line, and past
+            // the end of her leg.)
+            if (own && ctl.tread) {
+              const s = u < .35 || !pw.swing.tread ? pw.swing.tread = ctl.tread(to.x, to.z) : pw.swing.tread;
+              if (s) to.x = clamp(to.x, s.x - ctl.treadIn, s.x + ctl.treadIn);
+            }
             to.y = gy(to);
             pw.swing.to = to; pw.swing.u = u;
             const e = smoother(clamp((u - .05) / .9, 0, 1));
@@ -474,6 +490,9 @@ export class MotionCat {
     // faster than she can step (a pounce, a dash, a hop between perches),
     // the planted paw comes along at the end of its leg instead of staying
     // behind and pulling the leg out of sight; standing, it steps at once.
+    // (How near the end of its leg the worst planted paw is, 0 to 1: the app
+    // turns her slower while it waits for its step.)
+    this.tight = 0;
     for (const k of PAWS) {
       const pw = this.paws[k];
       if (pw.free || J) continue;
@@ -481,9 +500,11 @@ export class MotionCat {
       const rk = this.reach[k], dx = loc.x - home.x, dz = loc.z - home.z, e = Math.hypot(dx / (LEASH.x * rk), dz / (LEASH_Z(speed) * rk));
       // (Walking, the long-haired Mochi's leg can follow a little further than
       // that before it is out straight: planted, the paw stays where it is,
-      // and out straight, it comes along from there.)
-      const far = !this.cat.longhair || !walking ? 1 : pw.swing || (this.rig.legs[k].reachShort || 0) < -.005 ? 1.3 : clamp(pw.e || 1, 1, 1.3);
+      // and out straight, it comes along from there. Not at a run on a
+      // slow phone: she covers 10 cm in a frame, too much to see it coming.)
+      const far = !this.cat.longhair || !walking ? 1 : speed * dt > .08 ? 1 : pw.swing || (this.rig.legs[k].reachShort || 0) < -.005 ? 1.3 : clamp(pw.e || 1, 1, 1.3);
       pw.e = Math.min(e, far);
+      if (!pw.swing) this.tight = Math.max(this.tight, Math.min(1, e / far));
       if (e <= far) continue;
       loc.x = home.x + dx * far / e; loc.z = home.z + dz * far / e;
       const y = pw.pos.y;
@@ -508,12 +529,12 @@ export class MotionCat {
     this.galW = damp(this.galW || 0, air || riding ? 0 : this.runW || 0, 12, dt);
     const rw = this.galW, tw = (this.trotW || 0) * (1 - (this.runW || 0)), gph = Math.PI * 2 * this.phase;
     const flex = Math.cos(gph + .3), saw = Math.sin(gph + .5), rock = rw * .045 * Math.sin(gph - .5);
-    // (Over uneven ground, her bed's rim: a paw down on the low side can be
+    // (Over uneven ground, her bed's rim or the stairs: a paw down on the low side can be
     // past the end of its leg. She sinks on the others till it reaches.)
     // (Eased in and out like a spring: following the leg straight, her hips
     // jolted. A little early, so it is there when the leg needs it.)
     {
-      const reach = this.cat.longhair && ctl.rim && walking && Math.max(...PAWS.map(k => gy(this.paws[k].pos))) - Math.min(...PAWS.map(k => gy(this.paws[k].pos))) > .03 ? Math.max(...PAWS.map(k => this.paws[k].swing && (this.paws[k].swing.u || 0) < SAG_U || this.paws[k].free ? -1 : this.rig.legs[k].reachShort || 0)) + SAG_EARLY : -1;
+      const reach = this.cat.longhair && (ctl.rim || ctl.tread) && walking && Math.max(...PAWS.map(k => gy(this.paws[k].pos))) - Math.min(...PAWS.map(k => gy(this.paws[k].pos))) > .03 ? Math.max(...PAWS.map(k => this.paws[k].swing && (this.paws[k].swing.u || 0) < SAG_U || this.paws[k].free ? -1 : this.rig.legs[k].reachShort || 0)) + SAG_EARLY : -1;
       const sag = this.sag || 0, goal = clamp(sag + reach, 0, .1), W = SAG_W, d = sag - goal, v = this.sagV || 0, e = Math.exp(-W * dt), n = v + W * d;
       this.sag = Math.max(0, goal + (d + n * dt) * e); this.sagV = (v - W * n * dt) * e;
     }

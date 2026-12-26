@@ -259,3 +259,24 @@ All of it for the long-haired Mochi only; the first Mochi's `smooth.mjs` and
 - Reviewer check, fixed: "Go now" to an upstairs room while she sat on a step
   put her downstairs; stopped on the bottom step going up she never settled;
   the hall flickered between floors as she settled half way up the upper flight.
+
+## Chasing the toy, on the stairs (2026-12-26, second round)
+Long-haired Mochi only; the first Mochi moves as before.
+- Chasing: nearly all the sliding was her turning on the spot after the toy
+  (up to 8 rad/s, no limit; every other turn had one). Now `PIVOT` in app.js:
+  2.6 playing, 3 lining up a pounce, and slower still while a planted paw
+  waits for its step (`motion.tight`). `tools/qa/chase.mjs`, three playtimes:
+  161 cm of slide in build 643, 67 in 648, now 6 (worst one 1.8 cm).
+- Walking down the stairs she floated: her height was read 55 cm behind her
+  middle (right for the first Mochi), her hips are 32 cm back. Up, she waded
+  in the steps. Now `STAIR` in app.js; her front paws aim under her tilted
+  shoulders (`tiltCos`), nearer still going down (`DOWN_IN`), land near the
+  middle of a step (`ctl.tread`), and she sinks till a short leg reaches.
+  `tools/qa/stairs-walk.mjs`: her real paws over the step, going down, usually
+  53 cm front and 32 hind, now 1 and 2. stairs.mjs never saw it: it checks
+  where paws should be, not whether her legs get there.
+- A run at 20 frames a second: a lifting paw trailed 10 cm behind its leg for a
+  frame (new in 648). Gone.
+- Petting, brushing and swatting on a step: `tools/qa/stairs-care.mjs`.
+- Left: setting off from a step, and stopping half way up to be petted, a paw is
+  up to 28 cm off for under a second; swatting at the ball, 5 cm of stretch.

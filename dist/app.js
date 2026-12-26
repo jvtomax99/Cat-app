@@ -1023,6 +1023,10 @@ const groundAt = p => place.rampAt ? place.groundAt(p.x, p.z, brain.elevation) :
 // The stairs (phase 21, step 2). Her hips are about this far behind her
 // root; her body takes this much of the stairs' slope.
 const HIPS_BACK = .55, STAIR_TILT = 1;
+// The long-haired Mochi's own: her hips are nearer her middle (measured from
+// where the first Mochi's are, she walked down the stairs in the air, paws up
+// to half a metre over the steps), `lift` in risers (STAIR_LIFT in hall.js).
+const STAIR = {back: .33, lift: .2, treadIn: .08};
 // The hall's floor changed under her (she's come up to the landing, or
 // gone down): its spots, the camera's box and limits; the Room view glides there.
 function applyLevel() {
@@ -1574,8 +1578,11 @@ function updateCat(dt, t) {
     // or settling after a landing.)
     const resting = ['sit', 'loaf', 'groom', 'catnap', 'sleep', 'beg', 'pause', 'land', 'poise'].includes(a) && !J && brain.perch !== 'vacuum' && brain.perch !== 'pendant';
     const pivot = a === 'walk' && !pc && !J && brain.speed < .9;
-    if (resting || pivot) {
-      const d = Math.atan2(Math.sin(brain.heading - was), Math.cos(brain.heading - was)), max = (resting ? 1.2 : 1.8 + brain.speed * 2.2) * dt;
+    // (Playing, she whips round after the toy, but still on her paws: with no
+    // limit they were dragged round under her. Lining up a pounce, quicker.)
+    const playful = LONGHAIR && !J && (pc ? brain.speed < .3 : a === 'play' || a === 'swat' || a === 'stalk');
+    if (resting || pivot || playful) {
+      const d = Math.atan2(Math.sin(brain.heading - was), Math.cos(brain.heading - was)), max = (resting ? 1.2 : playful ? (pc ? PIVOT.pounce : PIVOT.play) * lerp(1, PIVOT.wait, clamp(((cat.motion?.tight || 0) - .6) / .4, 0, 1)) : 1.8 + brain.speed * 2.2) * dt;
       if (Math.abs(d) > max) brain.heading = was + Math.sign(d) * max;
     }
     // A turn gathers pace over a few frames and eases off the same way:
@@ -1592,11 +1599,12 @@ function updateCat(dt, t) {
     // In the hall, on the stairs or either floor: her body's height is the
     // stairs' line under her hips (behind her root), and she tilts by the
     // slope from there to her shoulders; each paw finds its own step.
-    if (place === hall) hall.easeFoot = LONGHAIR;
+    if (place === hall) { hall.easeFoot = LONGHAIR; if (LONGHAIR) hall.lift = STAIR.lift; }
+    const back = LONGHAIR ? STAIR.back : HIPS_BACK;
     const sn = Math.sin(brain.heading), cs = Math.cos(brain.heading), ref = brain.elevation;
-    const hy = place.rampAt(brain.pos.x - sn * HIPS_BACK, brain.pos.z - cs * HIPS_BACK, ref), fy = place.rampAt(brain.pos.x + sn * .15, brain.pos.z + cs * .15, ref);
+    const hy = place.rampAt(brain.pos.x - sn * back, brain.pos.z - cs * back, ref), fy = place.rampAt(brain.pos.x + sn * .15, brain.pos.z + cs * .15, ref);
     brain.elevation = Math.abs(hy - ref) > .6 ? damp(ref, hy, 8, dt) : hy;
-    brain.slope = damp(brain.slope || 0, Math.atan2(fy - hy, HIPS_BACK + .15) * STAIR_TILT, 10, dt);
+    brain.slope = damp(brain.slope || 0, Math.atan2(fy - hy, back + .15) * STAIR_TILT, 10, dt);
     if (brain.stairW > .001) {
       if (brain.stair) brain.stairY = brain.stair.y;
       // (Put somewhere else, "Go now" to another room or floor: the step she
@@ -1830,6 +1838,7 @@ function updateCat(dt, t) {
     tailSolids: tailSolids(),
     // (On the hall's stairs: the step under each paw, and the slope.)
     // (Turned along a step, she's level.)
+    tread: LONGHAIR && place === hall && !J && !brain.perch ? stairTread : null, treadIn: STAIR.treadIn,
     ground: place.rampAt && !J && !brain.perch ? stairGround : place === room && !J && !brain.perch && Math.hypot(brain.pos.x - bed.position.x, brain.pos.z - bed.position.z) < room.bedR + 1.2 ? bedGround : null, rim: place === room, slope: (brain.slope || 0) * (1 - (place === hall && brain.stairW || 0)),
   });
 
@@ -1844,7 +1853,7 @@ function updateCat(dt, t) {
   Object.assign(faceBox, {cx, cy, l: cx - r, r: cx + r, t: Math.min(headScreen.y, cy - r), b: cy + r * .9});
 }
 const faceBox = {cx: 0, cy: 0, l: 0, r: 0, t: 0, b: 0};
-const stairGround = (x, z) => place.groundAt(x, z, brain.elevation);
+const stairGround = (x, z) => place.groundAt(x, z, brain.elevation), stairTread = (x, z) => hall.treadAt(x, z, brain.elevation);
 
 // Put the speech bubble above her head, or beside it when there's no room
 // above; never over her face.
@@ -3198,6 +3207,9 @@ function act(a, opts = {}) {
 }
 
 // Play: steer the toy; the kitten chases it, wiggles and pounces.
+// How fast she turns on the spot (radians a second): after the toy, lining up
+// a pounce, and the share left while a planted paw waits for its step.
+const PIVOT = {play: 2.6, pounce: 3, wait: .25};
 const PLAY_SECONDS = 25;
 function startPlay() {
   // (The toy lives on the hall's floor: down to it first.)
@@ -5813,7 +5825,7 @@ sheetScrim.addEventListener('click', () => sheetOpen(false));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && isSheetOpen()) sheetOpen(false); });
 
 loadFramePhoto();
-if (params.has('debug')) window.kitten = {house, placeId, setFloor, roomAtTap, inside, get studyCut() { return studyCut; }, builtRoomsFloors: () => builtRooms().some(([, r]) => r.floor.visible), get sunShadow() { return sun.shadow.intensity; }, walkToRoom, callToRoom, climbTo, callToLanding, callToBedroom, callToBathroom, callToLiving, get shell() { return shell; }, bedNap, seatWatch, tapDrink, paperPlay, matNap, applyLevel, stairSit, stairRace, upstairsLook, crossOver, news, pumpNews, wishNow, wishCheck, takePhoto, useToy, openToys, get giftToy() { return giftToy; }, brain, renderJournal, sheetOpen, sheetPeek, cat, get clock() { return clockNow; }, SWAT, express, endPlay, get teach() { return teachStep(); }, get title() { return {stage: titleStage, cine, film, fx: titleFx, full: titleFull, toys: titleToys}; }, ridePendant, sofaNap, kneadThrow, fireside, seaWatch, dash, dogLife, nightLife, nightZoomies, shadowPounce, dockHunt, isNight, get night() { return night; }, setNight(v) { forcedNight = v; refresh(); }, act, yawn, wakeStretch, slowBlink, meow, hop, view, setActivity, walkTo, jumpTo, jumpDown, startSolo, knockBook, knockVase, climbTree, batBauble, knockBauble, chaseBauble, rehangBauble, curiousLook, treeHide, boxSit, treePaw, helpDown, xmasTree, TREE, tapCups, knockItem: knockThing, stroll, garlandNap, sinkSit, inSink, hopFrom, stealSalmon, drinkFaucet, vacuumRide, vacuumAttack, invite, zoneAt, touchCat, callTo, zoneUnder(x, y) { setPointer({clientX: x, clientY: y}); const h = catHit(); return h ? zoneAt(h.point) : null; }, refresh, goTo, get place() { return place; }, get kitchen() { return kitchen; }, get hall() { return hall; }, room, get PERCHES() { return PERCHES; }, get SUN_SPOT() { return SUN_SPOT; }, renderer, orbit, pan, zoomBy, toy, toyTarget, sounds, pet, say, CAMERA_VIEWS, camera,
+if (params.has('debug')) window.kitten = {startPlay, house, placeId, setFloor, roomAtTap, inside, get studyCut() { return studyCut; }, builtRoomsFloors: () => builtRooms().some(([, r]) => r.floor.visible), get sunShadow() { return sun.shadow.intensity; }, walkToRoom, callToRoom, climbTo, callToLanding, callToBedroom, callToBathroom, callToLiving, get shell() { return shell; }, bedNap, seatWatch, tapDrink, paperPlay, matNap, applyLevel, stairSit, stairRace, upstairsLook, crossOver, news, pumpNews, wishNow, wishCheck, takePhoto, useToy, openToys, get giftToy() { return giftToy; }, brain, renderJournal, sheetOpen, sheetPeek, cat, get clock() { return clockNow; }, SWAT, express, endPlay, get teach() { return teachStep(); }, get title() { return {stage: titleStage, cine, film, fx: titleFx, full: titleFull, toys: titleToys}; }, ridePendant, sofaNap, kneadThrow, fireside, seaWatch, dash, dogLife, nightLife, nightZoomies, shadowPounce, dockHunt, isNight, get night() { return night; }, setNight(v) { forcedNight = v; refresh(); }, act, yawn, wakeStretch, slowBlink, meow, hop, view, setActivity, walkTo, jumpTo, jumpDown, startSolo, knockBook, knockVase, climbTree, batBauble, knockBauble, chaseBauble, rehangBauble, curiousLook, treeHide, boxSit, treePaw, helpDown, xmasTree, TREE, tapCups, knockItem: knockThing, stroll, garlandNap, sinkSit, inSink, hopFrom, stealSalmon, drinkFaucet, vacuumRide, vacuumAttack, invite, zoneAt, touchCat, callTo, zoneUnder(x, y) { setPointer({clientX: x, clientY: y}); const h = catHit(); return h ? zoneAt(h.point) : null; }, refresh, goTo, get place() { return place; }, get kitchen() { return kitchen; }, get hall() { return hall; }, room, get PERCHES() { return PERCHES; }, get SUN_SPOT() { return SUN_SPOT; }, renderer, orbit, pan, zoomBy, toy, toyTarget, sounds, pet, say, CAMERA_VIEWS, camera,
   step(dt = 1 / 24, n = 1, drawAll = true) { for (let i = 0; i < n; i++) { virtualNow += dt * 1000; skipDraw = !drawAll && i < n - 1; frame(virtualNow); } skipDraw = false; }};
 
 renderer?.setAnimationLoop(now => { if (manual) return; if (!document.hidden) frame(now); else last = now; });

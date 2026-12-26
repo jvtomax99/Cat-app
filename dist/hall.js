@@ -534,7 +534,7 @@ export class Hall {
     // treads' noses, which stand up to half a riser above it, come up
     // through her chest: a riser is nearly her hips' height. The lift eases
     // in and out over the first and last half step.)
-    const lift = (y, lo, hi) => y + Math.max(0, Math.min(STAIR_LIFT * S.rise, y - lo, hi - y));
+    const lift = (y, lo, hi) => y + Math.max(0, Math.min((this.lift ?? STAIR_LIFT) * S.rise, y - lo, hi - y));
     if (ref < HALF + .6 && z >= S.lowZ[0] - .3 && x > S.x0 - S.tread / 2 && x < l0) return lift(Math.min(HALF, (x - S.x0 + S.tread / 2) * k), 0, HALF);
     // (The line of the upper flight begins half a tread before its first step,
     // as the lower one's does: begun at the step, she popped up 42 cm in one
