@@ -1169,22 +1169,52 @@ function climbTo(up, then = null, run = false, stop = null) {
   stairWalk = true;
   try { walkTo(path[0], () => go(path.slice(1)), run, true); } finally { stairWalk = false; }
 }
-// How long a jump takes and how high it arcs: she falls at a cat's pace
-// (gravity for her size), clears the higher end by a little (more over a
-// long gap), and never crosses the floor faster than a sprint.
+// A jump's path, for her size (JUMP_G: her gravity). Three parts: the push
+// (her hind legs drive her up while their paws are still down), the flight
+// (a thrown thing's path, nothing but gravity) and the landing (her legs take
+// up her fall). The speed she leaves with is what it takes to clear the higher
+// end by a little, more over a long gap; she never crosses the floor faster
+// than a sprint. Big jumps push and land a little longer than small ones.
 const JUMP_G = 32;
 // How fast a turn may pick up or lose pace (rad/s2).
 const TURN_ACC = 40;
 function jumpArc(up, dist) {
-  const clear = .12 + .06 * dist;
-  const dur = Math.max(Math.sqrt(2 * (Math.max(up, 0) + clear) / JUMP_G) + Math.sqrt(2 * (Math.max(-up, 0) + clear) / JUMP_G), dist / 5, .3);
-  return {dur, arc: JUMP_G * dur * dur / 8};
+  for (let clear = .12 + .06 * dist; ; clear += .04) {
+    const rise = Math.max(up, 0) + clear, fall = Math.max(-up, 0) + clear;
+    const push = lerp(.08, .13, smoothstep(rise, .2, 3)), land = lerp(.09, .17, smoothstep(fall, .2, 3));
+    // (Speed leaving and arriving; half of push x speed is climbed on the way
+    // to that speed, and the same for the landing.)
+    const speed = (h, T) => Math.sqrt((JUMP_G * T / 2) ** 2 + 2 * JUMP_G * h) - JUMP_G * T / 2;
+    const v0 = speed(rise, push), v1 = speed(fall, land), air = (v0 + v1) / JUMP_G, vx = dist / (push / 2 + air + land / 2);
+    if (vx <= 5 && push + air + land >= .3) return {dur: push + air + land, push, land, v0, v1, vx, dist};
+  }
+}
+// Where she is `s` seconds into a jump: how far across (0 to 1), how high
+// over where she left, how fast she's rising, and how far through each part.
+function jumpAt(J, s) {
+  const fly = J.dur - J.push - J.land, up = J.toY - J.fromY;
+  // (Speed gained on a smooth curve, u * u * (3 - 2 * u); this is the way
+  // covered by then.)
+  const way = u => u * u * u - u * u * u * u / 2;
+  let x, y, vy;
+  if (s < J.push) { const u = s / J.push; x = J.vx * J.push * way(u); y = J.v0 * J.push * way(u); vy = J.v0; }
+  else if (s < J.push + fly) { const f = s - J.push; x = J.vx * (J.push / 2 + f); y = J.v0 * (J.push / 2 + f) - JUMP_G * f * f / 2; vy = J.v0 - JUMP_G * f; }
+  else { const w = clamp((J.dur - s) / J.land, 0, 1); x = J.dist - J.vx * J.land * way(w); y = up + J.v1 * J.land * way(w); vy = -J.v1 * w; }
+  return {k: J.dist > 1e-4 ? clamp(x / J.dist, 0, 1) : clamp(s / J.dur, 0, 1), y, vy, push: clamp(s / J.push, 0, 1), fly: clamp((s - J.push) / fly, 0, 1), land: clamp((s - J.push - fly) / J.land, 0, 1)};
+}
+// How far her body tips along the path, nose up above 0. (Off something high
+// she barely lifts her nose: she goes over the edge, front paws first.)
+function jumpTilt(J, at) {
+  const slope = Math.atan2(at.vy, Math.max(J.vx, 3));
+  return slope > 0 ? slope * .6 * (J.toY < J.fromY - .5 ? .3 : 1) : slope * .45 * (1 - smoothstep(at.land, 0, .7));
 }
 function leap(to, toY, perch, then = null, out = 0) {
   brain.target = null;
   brain.chainUntil = clockNow + 6;
   brain.jumpFace = angleTo(brain.pos, to);
   glanceAt(new THREE.Vector3(to.x, toY + .3, to.z), 1.2);
+  // (The tip she'll leave with, for the front end to start on.)
+  { const P = {...jumpArc(toY - brain.elevation, Math.hypot(to.x - brain.pos.x, to.z - brain.pos.z)), fromY: brain.elevation, toY}; brain.leapUp = jumpTilt(P, jumpAt(P, 0)); }
   setActivity('prejump', reduceMotion ? .3 : chainNext() ? rand(.5, .9) : .8, () => {
     const up = toY - brain.elevation;
     brain.jump = {from: brain.pos.clone(), fromY: brain.elevation, to: to.clone(), toY, perch, fromPerch: brain.perch, then, start: clockNow, ...jumpArc(up, Math.hypot(to.x - brain.pos.x, to.z - brain.pos.z)), out};
@@ -1402,20 +1432,14 @@ function updateCat(dt, t) {
   }
   const J = brain.jump;
   if (J) {
-    // (A thrown thing's path: steady across, and a plain arc up and down.)
-    // (The first sixth is the push-off: she gathers speed over a few frames
-    // as her legs drive, not all of it in one. The last eighth is the
-    // landing: her front paws are down and her legs take up most of her
-    // speed before she stops. A thrown thing's path in between.)
-    const kt = Math.min(1, (t - J.start) / J.dur), PUSH = .18, LAND = .16, END = .15;
-    const along = x => x < PUSH ? x * x / (2 * PUSH) : x < 1 - LAND ? x - PUSH / 2 : 1 - LAND - PUSH / 2 + (x - 1 + LAND) * (1 - (1 - END) * (x - 1 + LAND) / (2 * LAND));
-    const k = kt >= 1 ? 1 : along(kt) / along(1);
+    const at = jumpAt(J, t - J.start), k = at.k, done = t - J.start >= J.dur;
     brain.pos.lerpVectors(J.from, J.to, k);
     // (Between shelves she arcs out past the edge of the one above.)
     if (J.out) brain.pos.z += J.out * Math.sin(Math.PI * k);
-    brain.elevation = J.fromY + (J.toY - J.fromY) * k + 4 * J.arc * k * (1 - k);
+    brain.elevation = J.fromY + at.y;
     desiredHeading = angleTo(J.from, J.to);
-    if (k >= 1) {
+    if (done) {
+      brain.pos.copy(J.to);
       brain.jump = null;
       brain.perch = J.perch;
       brain.elevation = J.toY;
@@ -1735,6 +1759,7 @@ function updateCat(dt, t) {
   if (e === 'joy' || e === 'love' || e === 'excited') tail = {amp: Math.max(tail.amp, .45), speed: Math.max(tail.speed, 3)};
   const knead = t < brain.kneadUntil || brain.mode === 'brush' || t < brain.strokeUntil || a === 'belly';
 
+  const jumpNow = J ? jumpAt(J, t - J.start) : null;
   cat.update(dt, t, {
     pose, poseRate, walk, wiggle: wiggle * motion, lift: lift * motion, knead, purr: knead && pet.sound,
     sprint: a === 'walk' && typeof brain.run === 'number' && brain.run >= 2.5,
@@ -1744,9 +1769,15 @@ function updateCat(dt, t) {
     // (For the new movement: how far through a jump she is, which way, and
     // whether she's riding the vacuum.)
     air: J ? clamp((t - J.start) / J.dur, 0, 1) : -1,
-    // (Her body follows the way she's flying; landing, she sinks and comes back up.)
-    airTilt: J ? clamp(Math.atan2(J.toY - J.fromY + 4 * J.arc * (1 - 2 * clamp((t - J.start) / J.dur, 0, 1)), Math.max(.3, Math.hypot(J.to.x - J.from.x, J.to.z - J.from.z))) * .5, -.5, .55) : 0,
-    squash: a === 'land' ? smoothstep(t - brain.actStart, 0, .07) * Math.exp(-7 * (t - brain.actStart)) * motion : 0, airUp: J ? Math.sign(J.toY - J.fromY) || 1 : 1, riding: brain.perch === 'vacuum',
+    // (Which part of the jump, and where she'll come down: her hind paws stay
+    // planted while they push, her front paws reach for the landing.)
+    jump: jumpNow ? {push: jumpNow.push, fly: jumpNow.fly, land: jumpNow.land, left: Math.max(0, J.start + J.dur - t), dx: J.to.x - brain.pos.x, dy: J.toY - brain.elevation, dz: J.to.z - brain.pos.z, floor: (jumpNow.vy < 0 || jumpNow.fly >= 1 ? J.toY : J.fromY) - brain.elevation} : null,
+    // (Her body follows the way she's flying: nose up as she leaves, more the
+    // steeper it is, nose down to meet the landing, level by the end of it.
+    // Just before she goes, her front end is already coming up.)
+    airTilt: jumpNow ? jumpTilt(J, jumpNow) : 0,
+    rear: a === 'prejump' && brain.leapUp != null ? .4 * brain.leapUp * smoothstep(t, brain.actUntil - .2, brain.actUntil) * motion : 0,
+    squash: (jumpNow ? smoothstep(jumpNow.land, .2, 1) : a === 'land' ? Math.exp(-7 * (t - brain.actStart)) : 0) * motion, airUp: J ? Math.sign(J.toY - J.fromY) || 1 : 1, riding: brain.perch === 'vacuum',
     // In her bed, her tail stays inside the rim.
     tailBounds: !brain.perch && brain.elevation > .05 && Math.hypot(brain.pos.x - bed.position.x, brain.pos.z - bed.position.z) < place.bedRadius ? {x: bed.position.x, z: bed.position.z, r: place.bedRadius} : null,
     tailSolids: tailSolids(),

@@ -192,7 +192,9 @@ export class MotionRig {
     // about to: in the air that's her root's height) even with no contact,
     // so the lift doesn't come and go in one frame as she takes off and
     // lands. Off only when she hangs below it (draped on the pendant).
-    const contact = opt.contact ?? true, bodyFloor = opt.bodyFloor ?? contact;
+    // opt.floor: how high that surface is over her root (below 0 in a jump:
+    // what she left, then what she's coming down on).
+    const contact = opt.contact ?? true, bodyFloor = opt.bodyFloor ?? contact, floor = opt.floor || 0;
     // Pose, then make sure no part of her goes into the floor: if the body
     // (belly, haunches, chest, legs) dips below it, the pelvis rises until
     // it just touches and the legs solve again to their planted paws. The
@@ -208,7 +210,7 @@ export class MotionRig {
     for (let pass = 0; pass < 4; pass++) {
       this.pose(s, t, lift);
       if (!bodyFloor) { this.squash = 0; break; }
-      const low = this.lowest(this.bodySamples);
+      const low = this.lowest(this.bodySamples) - floor;
       this.squash = Math.max(0, -low);
       if (low >= -this.maxSquash) break;
       lift += -this.maxSquash - low;

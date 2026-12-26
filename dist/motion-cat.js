@@ -119,7 +119,7 @@ const TIMING = {
 const TRACK = .42;
 // Slow, never quite repeating drift, about -1 to 1: for small shifts at rest.
 const drift = (t, k) => (Math.sin(t * .43 + k) + Math.sin(t * .27 + k * 2.3) + .6 * Math.sin(t * .71 + k * 4.1)) / 2.6;
-const _m = new THREE.Vector3(), _s = new THREE.Vector3();
+const _m = new THREE.Vector3(), _s = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);
 const LOW = new Set(['sit', 'loaf', 'sleep', 'curl', 'beg', 'belly', 'drape']);
 const LYING = new Set(['loaf', 'sleep', 'curl', 'belly', 'drape']);
 
@@ -172,6 +172,35 @@ export class MotionCat {
     return out;
   }
 
+  // A paw during a jump (J: ctl.jump), in her own frame, put in `out`.
+  jumpPaw(k, J, pelvis, out, rootPos, heading) {
+    const pw = this.paws[k], front = k[1] === 'F', S = this.S, h = this.home0[k], rise = u => smoother(clamp(u, 0, 1));
+    // Pushing, she comes up on her toes (the heel lifts); down, it lies flat.
+    if (pw.mode === 'push') return {pitch: -.75 * rise(J.push), free: false};
+    if (pw.mode === 'touch') return {pitch: 0, free: false};
+    // In the air the legs go with the body, tipped as it is: the front ones
+    // folded up under her chest, the hind ones trailing long from the push,
+    // then drawn up under her belly.
+    const f = J.push < 1 ? 0 : J.fly, trail = front ? 0 : 1 - rise(f / .5);
+    const y = front ? .26 : lerp(.24, 0, trail), z = front ? .02 : lerp(.12, -.3, trail);
+    out.set(h.x * .85, h.y + y - S.hips.y, h.z + z - S.hips.z).applyAxisAngle(X, -(this.tilt || 0)).add(pelvis.pos);
+    let pitch = (front ? -.9 : lerp(-.5, -1.1, trail)) - (this.tilt || 0) * -1;
+    // Then they reach for the landing, the front ones first; the hind ones
+    // come in as her front legs take the weight.
+    const w = front ? rise((f - .3) / .55) : rise((J.land - .1) / .8);
+    if (w > 0) {
+      const to = _m.set(h.x, h.y, h.z + (front ? .06 : 0)).applyAxisAngle(_s.set(0, 1, 0), heading), there = to.clone().add(rootPos); there.x += J.dx; there.y += J.dy; there.z += J.dz;
+      const spot = this.cat.root.worldToLocal(there.clone());
+      out.lerp(spot, w); pitch = lerp(pitch, 0, w);
+      // Within the leg's reach: it's down, and stays there. Not yet: it
+      // reaches that way, not quite straight.
+      const L = this.rig.legs[k], A = this.rig.pos(L.bones[0]), max = (L.la + L.lb) * .96 + L.soleOff.length() * .9, d = A.distanceTo(out);
+      if (d > max) out.sub(A).multiplyScalar(max / d).add(A);
+      if (w > .98 && out.y - spot.y < .03) { pw.mode = 'touch'; pw.pos.copy(this.cat.root.localToWorld(out.clone())).setY(there.y); out.y = spot.y; return {pitch: 0, free: false}; }
+    }
+    return {pitch, free: true};
+  }
+
   update(dt, t, ctl) {
     dt = Math.min(dt, .1);
     const cat = this.cat, root = cat.root, rig = this.rig;
@@ -196,6 +225,11 @@ export class MotionCat {
     if (jumped) { for (const k of PAWS) this.paws[k].pos = null; this.vel.set(0, 0, 0); this.yawRate = 0; }
     const speed = this.vel.length();
     const air = ctl.air >= 0 || (ctl.lift || 0) > .03;
+    const J = ctl.air >= 0 ? ctl.jump : null;
+    // (The jump's own speed ends with it: her legs took it up. Read as
+    // walking, it had her step on the spot as she landed.)
+    if (this.wasJump && !J) { this.vel.set(0, 0, 0); this.walkW = 0; }
+    this.wasJump = !!J;
     const riding = !!ctl.riding;
 
     // (Turning counts too: her paws, a body's length apart, travel round as
@@ -212,7 +246,8 @@ export class MotionCat {
     this.trackW = damp(this.trackW || 0, walking && speed > .2 && !ctl.ground ? clamp(1.3 - Math.abs(this.yawRate) / 1.2, 0, 1) * (1 - (this.runW || 0)) : 0, 5, dt);
     // --- Pose channels ------------------------------------------------------
     let name = POSES[ctl.pose] ? ctl.pose : 'stand';
-    if (ctl.air >= 0 || (ctl.lift || 0) > .1) name = 'leap';
+    // (Coming down, she's already folding into the crouch she lands in.)
+    if (ctl.air >= 0 || (ctl.lift || 0) > .1) name = ctl.jump?.land > 0 ? 'crouch' : 'leap';
     if (name !== this.poseName) {
       const goingDown = LOW.has(name) && !LOW.has(this.poseName);
       const goingUp = !LOW.has(name) && LOW.has(this.poseName);
@@ -271,6 +306,18 @@ export class MotionCat {
       const homeW = root.localToWorld(home.clone());
       const freePose = P.allFree || (P.frontFree && front) || air;
       if (pw.pos === null || riding) { pw.pos = homeW.clone(); pw.swing = null; }
+      // Jumping: the hind paws push from where they stand until the leg is
+      // out straight or the push is over; the front paws are up at once, and
+      // stay where they first touch down. (The rig measured the leg last frame.)
+      if (J) {
+        pw.swing = null;
+        if (front) { if (pw.mode !== 'touch') pw.mode = 'fly'; }
+        else if (pw.mode !== 'fly' && pw.mode !== 'touch') pw.mode = J.push < 1 && (pw.mode !== 'push' || (this.rig.legs[k].reachShort || 0) < .02) ? 'push' : 'fly';
+        pw.free = pw.mode === 'fly';
+        continue;
+      }
+      if (pw.mode === 'fly') { pw.mode = null; pw.pos.copy(homeW).setY(gy(homeW)); pw.ease = null; }
+      else if (pw.mode) pw.mode = null;
       pw.free = false; sw[k] = 0;
       if (freePose) {
         pw.free = true; pw.swing = null;
@@ -377,7 +424,7 @@ export class MotionCat {
     // behind and pulling the leg out of sight; standing, it steps at once.
     for (const k of PAWS) {
       const pw = this.paws[k];
-      if (pw.free) continue;
+      if (pw.free || J) continue;
       const home = this.homeLocal(k), loc = root.worldToLocal(pw.pos.clone());
       const rk = this.reach[k], dx = loc.x - home.x, dz = loc.z - home.z, e = Math.hypot(dx / (LEASH.x * rk), dz / (LEASH_Z(speed) * rk));
       if (e <= 1) continue;
@@ -440,13 +487,13 @@ export class MotionCat {
     // both ways): set straight to the arc's slope, her whole body snapped
     // round by up to 30 degrees in one frame at take-off and at landing.
     {
-      const k = ctl.air, up = ctl.airUp ?? 1, goal = k >= 0 ? (ctl.airTilt != null ? ctl.airTilt : (up > 0 ? .3 : -.25) * Math.cos(Math.PI * k)) : ctl.slope || 0;
-      const W = 16, d = (this.tilt || 0) - goal, v = this.tiltV || 0, e = Math.exp(-W * dt), n = v + W * d;
+      const k = ctl.air, up = ctl.airUp ?? 1, goal = k >= 0 ? (ctl.airTilt != null ? ctl.airTilt : (up > 0 ? .3 : -.25) * Math.cos(Math.PI * k)) : (ctl.slope || 0) + (ctl.rear || 0);
+      const W = J ? 20 : 16, d = (this.tilt || 0) - goal, v = this.tiltV || 0, e = Math.exp(-W * dt), n = v + W * d;
       this.tilt = goal + (d + n * dt) * e; this.tiltV = (v - W * n * dt) * e;
       pelvis.pitch += this.tilt;
     }
     // Landing: she sinks on her legs, front first, and comes back up.
-    if (ctl.squash > .01) { pelvis.pos.y -= .045 * ctl.squash; pelvis.pitch -= .1 * ctl.squash; }
+    if (ctl.squash > .01) { pelvis.pos.y -= .02 * ctl.squash; pelvis.pitch -= .03 * ctl.squash; }
     const paws = {};
     for (const k of PAWS) {
       const pw = this.paws[k];
@@ -475,7 +522,9 @@ export class MotionCat {
         pitch = lerp(pitch, lerp(-1.35, .15, smoothstep(o, .5, 1)), ctl.swat);
       }
       if (P.frontFree && k[1] === 'F') { free = true; local.add(new THREE.Vector3(...P.frontFree)); pitch = -1; }
-      if (air) {
+      if (J) {
+        ({pitch, free} = this.jumpPaw(k, J, pelvis, local, rootPos, heading));
+      } else if (air) {
         // Pushing off, the hind legs are still stretched out behind; then she
         // tucks; coming down, the front paws reach for the landing first.
         const q = ctl.air >= 0 ? ctl.air : .5, push = 1 - smoother(clamp(q / .3, 0, 1)), reach = smoother(clamp((q - .55) / .45, 0, 1));
@@ -483,6 +532,17 @@ export class MotionCat {
         else { local.y += .08 * (1 - push) * (1 - .5 * reach) - .02 * push; local.z += -.1 * push + .06 * reach; pitch = lerp(lerp(-.6, .5, push), -.25, reach); }
       }
       if (name === 'drape') { local.y -= k[1] === 'F' ? .34 : .36; local.z += k[1] === 'F' ? .2 : -.16; pitch = k[1] === 'F' ? .7 : 1; }
+      // (From one job to the next, pushing to trailing, flying to standing, a
+      // paw goes over in about a tenth of a second, not in one frame. A paw
+      // touching down just stops there.)
+      const job = J ? pw.mode : 'ground';
+      if (pw.job && pw.job !== job && job !== 'touch' && (J || pw.job !== 'ground')) pw.ease = {off: pw.at.clone().sub(local), pitch: pw.atPitch - pitch, t: 0};
+      if (pw.ease) {
+        const E = pw.ease, w = 32 * (E.t += dt), g = (1 + w) * Math.exp(-w);
+        local.addScaledVector(E.off, g); pitch += E.pitch * g;
+        if (g < .01) pw.ease = null;
+      }
+      pw.job = job; (pw.at ??= new THREE.Vector3()).copy(local); pw.atPitch = pitch;
       paws[k] = {pos: local, pitch, yaw: 0, free};
     }
     // Shoulder blades swing with their legs and lift over a supporting leg.
@@ -544,6 +604,6 @@ export class MotionCat {
     // popped up 5 cm.)
     if (air) this.airAt = t;
     const grounded = low || settled || c.tailFloor > .05 || this.walkW < .5 || t - (this.airAt ?? -9) < .6;
-    rig.apply(state, dt, t, {contact: !unsupported && grounded, bodyFloor: name !== 'drape' && (air || grounded)});
+    rig.apply(state, dt, t, {contact: !unsupported && grounded, bodyFloor: name !== 'drape' && (air || grounded), floor: J ? J.floor : 0});
   }
 }
