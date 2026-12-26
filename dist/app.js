@@ -1499,7 +1499,8 @@ function updateCat(dt, t) {
   else if (desiredHeading === null && ['sit', 'loaf', 'beg'].includes(a)) {
     // Settled: the body only turns once the head has been turned well round
     // for a moment, and then just until she faces what she's watching.
-    if (Math.abs(brain.head.yaw) > .42) brain.bodyWait ??= t + .6; else brain.bodyWait = null;
+    // (An idle look about the room is only a turn of the head.)
+    if (Math.abs(brain.head.yaw) > .42 && !(brain.idleLook?.away && t < brain.idleLook.until)) brain.bodyWait ??= t + .6; else brain.bodyWait = null;
     if (brain.bodyWait !== null && t > brain.bodyWait) brain.bodyTurning = true;
     if (Math.abs(brain.head.yaw) < .1) brain.bodyTurning = false;
     if (brain.bodyTurning) desiredHeading = angleTo(brain.pos, brain.headGaze);
@@ -1599,7 +1600,21 @@ function updateCat(dt, t) {
   else if (a === 'walk' && brain.target) gazeTarget = tmpV2.copy(brain.target).setY(brain.elevation + .5);
   else if (['land', 'poise', 'sit', 'prejump'].includes(a) && chainNext()) gazeTarget = tmpV2.copy(chainPt);
   else if (brain.glance && t < brain.glanceUntil) gazeTarget = brain.glance;
-  else gazeTarget = camera.position;
+  else {
+    // Nothing in particular: she looks at you, then off at something else in
+    // the room for a while, one ear turning to it first, then back to you.
+    const L = brain.idleLook ??= {until: t + rand(4, 8), away: false, at: new THREE.Vector3()};
+    if (t > L.until) {
+      L.away = !L.away && ['sit', 'loaf', 'poise'].includes(a) && brain.mode === 'idle' && t - brain.pointerAt > 5;
+      L.until = t + (L.away ? rand(1.4, 4) : rand(3, 8));
+      if (L.away) {
+        const side = Math.random() < .5 ? -1 : 1, h = brain.heading + side * rand(.35, 1.15), d = rand(1.5, 4);
+        L.at.set(brain.pos.x + Math.sin(h) * d, brain.elevation + rand(.05, 1.3), brain.pos.z + Math.cos(h) * d);
+        cat.turnEar(side > 0 ? 1 : 0, .8, 1.6);
+      }
+    }
+    gazeTarget = L.away && brain.mode === 'idle' && t - brain.pointerAt > 2.2 ? L.at : camera.position;
+  }
   // Eyes first: they jump to whatever caught her attention. The head
   // follows a beat later and more slowly; the body (above) last of all.
   const quick = brain.mode === 'play';
@@ -1612,7 +1627,7 @@ function updateCat(dt, t) {
   if (apart > .12 && !brain.headMoving) brain.headWait ??= t + (quick ? .05 : .2);
   if (brain.headWait !== null && t >= brain.headWait) { brain.headMoving = true; brain.headWait = null; }
   if (brain.headMoving) {
-    const r = quick ? 9 : 3.4;
+    const r = quick ? 9 : 5;
     brain.headGaze.x = damp(brain.headGaze.x, brain.gaze.x, r, dt);
     brain.headGaze.y = damp(brain.headGaze.y, brain.gaze.y, r, dt);
     brain.headGaze.z = damp(brain.headGaze.z, brain.gaze.z, r, dt);
@@ -1627,10 +1642,10 @@ function updateCat(dt, t) {
   const eyePitch = Math.atan2(local.y, Math.hypot(local.x, local.z));
   let yaw = clamp(wantYaw * .75, -.85, .85), pitch = clamp(wantPitch * .7, -.5, .45), roll = 0;
   const e = currentExpression();
-  roll += Math.sin(t * .7) * .04 * motion;
+  roll += (Math.sin(t * .31) + Math.sin(t * .19 + 2)) * .025 * motion;
   if (e === 'curious') roll += .28;
   if (e === 'bliss') { roll += .2; pitch += .15; }
-  if (e === 'joy' || e === 'love') roll += Math.sin(t * 2.6) * .12;
+  if (e === 'joy' || e === 'love') roll += (Math.sin(t * .9) + .5 * Math.sin(t * 1.7 + 1)) * .07;
   if (e === 'sleepy') { pitch -= .12; roll += .12; }
   if (e === 'lonely' || e === 'hungry') { pitch += .05; roll -= .1; }
   if (a === 'sleep' || a === 'catnap' || a === 'belly') { yaw = 0; pitch = 0; roll = 0; }
@@ -1651,9 +1666,13 @@ function updateCat(dt, t) {
   // Rubbing her cheek against your hand.
   if (t < brain.rubUntil && !['sleep', 'belly', 'eat', 'drink'].includes(a)) { const k = Math.min(1, (brain.rubUntil - t) * 2); roll += Math.sin(t * 6.5) * .28 * k; yaw += Math.sin(t * 3.2) * .12 * k; pitch += .08 * k; }
   pitch += yawnPitch;
-  brain.head.yaw = damp(brain.head.yaw, yaw, brain.mode === 'play' ? 8 : 5, dt);
-  brain.head.pitch = damp(brain.head.pitch, pitch, 5, dt);
-  brain.head.roll = damp(brain.head.roll, roll, 4, dt);
+  // (Springs that never overshoot: the head gathers pace, turns briskly and
+  // stops, as a cat's does. A plain fade starts at full speed and crawls in.)
+  const HV = brain.headV ??= {yaw: 0, pitch: 0, roll: 0}, turnTo = (k, goal, w) => {
+    const d = brain.head[k] - goal, e = Math.exp(-w * dt), n = HV[k] + w * d;
+    brain.head[k] = goal + (d + n * dt) * e; HV[k] = (HV[k] - w * n * dt) * e;
+  };
+  turnTo('yaw', yaw, brain.mode === 'play' ? 16 : 11); turnTo('pitch', pitch, 11); turnTo('roll', roll, 8);
   const sleepy = a === 'sleep' || a === 'catnap';
   brain.look.x = damp(brain.look.x, sleepy ? 0 : clamp((eyeYaw - brain.head.yaw) / .45, -1, 1), 22, dt);
   brain.look.y = damp(brain.look.y, sleepy ? 0 : clamp((eyePitch - brain.head.pitch) / .35, -1, 1), 22, dt);
@@ -1709,6 +1728,8 @@ function updateCat(dt, t) {
   }
   const hp = (t - brain.hopAt) / .55;
   if (hp >= 0 && hp < 1) lift = Math.max(lift, Math.sin(hp * Math.PI) * .22);
+  // (Sitting or lying at ease, awake or not, her tail rests between its moves.)
+  tail.calm = ['sit', 'loaf', 'sleep', 'catnap', 'groom', 'land'].includes(a) && !brain.watching && !brain.dogWatch && brain.mode === 'idle';
   if (e === 'joy' || e === 'love' || e === 'excited') tail = {amp: Math.max(tail.amp, .45), speed: Math.max(tail.speed, 3)};
   const knead = t < brain.kneadUntil || brain.mode === 'brush' || t < brain.strokeUntil || a === 'belly';
 
@@ -4459,7 +4480,7 @@ function crossOver(id) {
   brain.heading = turn(brain.heading);
   Object.assign(brain, {faceAt: null, eatAt: null});
   // Where she looks (and where your finger last was), too.
-  for (const v of [brain.gaze, brain.headGaze, brain.glance, brain.pointerWorld]) conv(v);
+  for (const v of [brain.gaze, brain.headGaze, brain.glance, brain.pointerWorld, brain.idleLook?.at]) if (v) conv(v);
   // The sun: the same direction as before (turned, not moved), easing back
   // to the new room's own side.
   { const o = house.convert({x: 0, z: 0}, from, id), p = house.convert(sun.position, from, id); sun.position.x = p.x - o.x; sun.position.z = p.z - o.z; }

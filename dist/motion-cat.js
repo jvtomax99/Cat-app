@@ -114,6 +114,11 @@ const TIMING = {
   settle: {pelvis: [0, .7], chest: [0, .8], scap: [0, .7], paws: [0, .6], head: [.1, .9], tail: [.2, 1.0]},
   quick: {pelvis: [0, .22], chest: [0, .25], scap: [0, .22], paws: [0, .2], head: [0, .2], tail: [0, .3]},
 };
+// Walking, a cat sets its paws down nearly on one line, not under its
+// shoulders: how far hers come in toward the middle (a share of her stance).
+const TRACK = .42;
+// Slow, never quite repeating drift, about -1 to 1: for small shifts at rest.
+const drift = (t, k) => (Math.sin(t * .43 + k) + Math.sin(t * .27 + k * 2.3) + .6 * Math.sin(t * .71 + k * 4.1)) / 2.6;
 const _m = new THREE.Vector3(), _s = new THREE.Vector3();
 const LOW = new Set(['sit', 'loaf', 'sleep', 'curl', 'beg', 'belly', 'drape']);
 const LYING = new Set(['loaf', 'sleep', 'curl', 'belly', 'drape']);
@@ -163,6 +168,7 @@ export class MotionCat {
     if (k[1] === 'F') { out.z += c.fdz; out.x += c.fdx * (k[0] === 'L' ? 1 : -1); }
     else if (k === 'LH') { out.x += c.lhx; out.z += c.lhz; }
     else { out.x += c.rhx; out.z += c.rhz; }
+    out.x *= 1 - TRACK * (this.trackW || 0);
     return out;
   }
 
@@ -202,6 +208,8 @@ export class MotionCat {
     // Worked out before the pose, which uses it too: a frame apart, her body
     // popped up 7 mm as she stopped.)
     const wwE = smoother(this.walkW);
+    // (Straight ahead at a walk or trot; turning, she needs the wider stance.)
+    this.trackW = damp(this.trackW || 0, walking && speed > .2 && !ctl.ground ? clamp(1.3 - Math.abs(this.yawRate) / 1.2, 0, 1) * (1 - (this.runW || 0)) : 0, 5, dt);
     // --- Pose channels ------------------------------------------------------
     let name = POSES[ctl.pose] ? ctl.pose : 'stand';
     if (ctl.air >= 0 || (ctl.lift || 0) > .1) name = 'leap';
@@ -405,6 +413,12 @@ export class MotionCat {
     // swing a little from side to side against the shoulders.)
     const pelvis = {pos: new THREE.Vector3(S.hips.x + c.x + swayH, pelY, S.hips.z + c.z + reach.z + rw * .03 * flex), yaw: c.yaw + .03 * SWAY * (1 - tw) * (1 - rw) * ((sw.RH || 0) - (sw.LH || 0)) * ww + rock + (ctl.wiggle || 0) * Math.sin(t * 20) * .14,
       pitch: c.pitch - reach.dip + rw * (.09 * saw + .1 * flex - .1) + tw * .01 * Math.sin(2 * gph - .8), roll: c.roll + .045 * SWAY * ((sw.RH || 0) - (sw.LH || 0)) * ww * (1 - rw - tw)};
+    // At rest she's never quite still: her weight drifts from one side to the
+    // other and her back gives with it, too slowly to see as a movement.
+    const rest = (1 - wwE) * (air || riding || ctl.swat > .02 || (ctl.reach?.dip || 0) > .02 ? 0 : LYING.has(name) ? .25 : 1);
+    this.restW = damp(this.restW || 0, rest, 3, dt);
+    const sway = drift(t, 0) * this.restW;
+    pelvis.pos.x += .007 * sway; pelvis.roll += .018 * sway; pelvis.yaw += .02 * drift(t, 3) * this.restW;
     const chestRoll = .03 * ((sw.RF || 0) - (sw.LF || 0)) * ww;
     // A pat: her weight goes over the other front leg, the patting shoulder
     // comes up and forward, and she leans in behind the paw.
@@ -474,13 +488,13 @@ export class MotionCat {
     // Shoulder blades swing with their legs and lift over a supporting leg.
     const scapFor = k => {
       const local = paws[k].pos, rel = local.z - this.home0[k].z;
-      return {angle: ww * clamp(rel * .9, -.25, .25) + (k === 'RF' ? .25 * out : 0), lift: c.scap + ww * .01 * (1 - (sw[k] || 0)) + (k === 'RF' ? .02 * (ctl.swat || 0) : 0)};
+      return {angle: ww * clamp(rel * 1.15, -.32, .32) + (k === 'RF' ? .25 * out : 0), lift: c.scap + ww * (.004 + .02 * (1 - (sw[k] || 0)) * (1 - .6 * rw)) + (k === 'RF' ? .02 * (ctl.swat || 0) : 0)};
     };
     // Breathing: slower and deeper asleep.
     const sleeping = name === 'sleep' || name === 'curl';
     this.br += dt * (sleeping ? .3 : speed > .3 ? .8 : .45);
     const ph = this.br % 1;
-    const breath = (ph < .4 ? -Math.cos(Math.PI * ph / .4) : Math.cos(Math.PI * (ph - .4) / .6)) * (sleeping ? .02 : .012)
+    const breath = (ph < .4 ? -Math.cos(Math.PI * ph / .4) : Math.cos(Math.PI * (ph - .4) / .6)) * (sleeping ? .024 : .016)
       + (ctl.purr ? Math.sin(t * 55) * .004 : 0);
     const head = ctl.head || {yaw: 0, pitch: 0, roll: 0};
     const tl = ctl.tail || {amp: .25, speed: 1.4};
@@ -498,15 +512,22 @@ export class MotionCat {
     const stream = Math.max(rw, tw * .35);
     this.tailLag = damp(this.tailLag || 0, clamp(this.yawRate * .3, -.6, .6) * stream, 5, dt);
     this.tailBob = damp(this.tailBob || 0, -rw * (.1 * saw + .06 * flex), 10, dt);
+    // (Up in a greeting, wider, faster or at rest: the tail goes from one to
+    // the other in its own time. The beat is counted up step by step, so a
+    // change of speed can't throw it to another place in its swing.)
+    const T = this.tailNow ??= {up1: ctl.tailUp || 0, up: ctl.tailUp || 0, amp: tl.amp, speed: tl.speed, calm: tl.calm ? 1 : 0, beat: 0};
+    T.up1 = damp(T.up1, ctl.tailUp || 0, 7, dt); T.up = damp(T.up, T.up1, 7, dt);
+    T.amp = damp(T.amp, tl.amp, 6, dt); T.speed = damp(T.speed, tl.speed, 6, dt); T.calm = damp(T.calm, tl.calm ? 1 : 0, 3, dt);
+    T.beat += T.speed * 2 * dt;
     const state = {
       pelvis,
-      spine: {yaw: c.spineYaw - .5 * pelvis.yaw * ww + .02 * ((sw.LF || 0) - (sw.RF || 0)) * ww - (ctl.wiggle || 0) * Math.sin(t * 20) * .08, pitch: c.spine - rw * .17 * flex - .1 * out * dip, roll: c.spineRoll + chestRoll * .5},
+      spine: {yaw: c.spineYaw - .5 * pelvis.yaw * ww + .03 * drift(t, 5) * this.restW + .02 * ((sw.LF || 0) - (sw.RF || 0)) * ww - (ctl.wiggle || 0) * Math.sin(t * 20) * .08, pitch: c.spine - rw * .17 * flex - .1 * out * dip, roll: c.spineRoll + chestRoll * .5},
       chest: {yaw: c.chestYaw - rock + .22 * lean + .2 * out, pitch: c.chest - .035 * ww - rw * (.02 + .07 * flex) - (.06 * lean + .2 * out) * (.4 + .6 * dip), roll: chestRoll * .5 + SWAT_ROLL * lean},
       head: {yaw: head.yaw + c.headYaw, pitch: head.pitch + c.headPitch - (.1 + .2 * dip) * lean - .12 * out, roll: (head.roll || 0) + c.headRoll + SWAT_ROLL * .6 * lean},
       neckShare: .5 + .25 * rw, headLevel: {y: this.headAvg, w: .9 * rw}, headSide: {x: this.headSideAvg, w: .85 * wwE * (1 - rw) * smoother((t - (this.airAt ?? -9) - .6) / .5)},
       scap: {L: scapFor('LF'), R: scapFor('RF')},
       paws,
-      tail: {lift: lerp(c.tailLift, 0, stream) + this.tailBob, curl: lerp(c.tailCurl, .04, stream), side: c.tailSide + this.tailLag, up: ctl.tailUp || 0, amp: tl.amp, speed: tl.speed,
+      tail: {lift: lerp(c.tailLift, 0, stream) + this.tailBob, curl: lerp(c.tailCurl, .04, stream), side: c.tailSide + this.tailLag, up: T.up, amp: T.amp, speed: T.speed, beat: T.beat, calm: T.calm * (1 - wwE), stride: wwE * (1 - rw), phase: this.phase,
         floor: air ? 0 : c.tailFloor, wrap: c.tailWrap, radius: c.tailR, bounds: ctl.tailBounds, solids: ctl.tailSolids},
       breathe: breath, face: ctl.face, look: ctl.look,
     };
