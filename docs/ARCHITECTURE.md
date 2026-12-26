@@ -348,6 +348,9 @@ Pictures from Runway (painting, window view) in `models/bedroom/src/`. The Meshy
   kitchen's is in `layout()`; the study has none yet) minus her bed while
   she's in it and the counter while she sits in the sink, plus the vacuum
   where it is. Shapes: `box`, `cyl`, `rbox` (turned box, the tent).
+- **No tail joint jumps**: after that, `MotionRig` lets each one turn at most
+  9 rad/s toward where it should be (`tailWas`), then clears floor and
+  furniture once more. Without the second clearing it went through the lamp.
 - The motion rig resets the jaw and ears each frame (otherwise rotations pile up).
 - Random choices make runs differ: seed `Math.random` (QA `open({seed})`).
   `setTimeout` and `performance.now` are real time: in QA they're put on

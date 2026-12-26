@@ -152,3 +152,22 @@ within the `docs/QA.md` targets; the first Mochi's numbers unchanged.
   twice in the tail (above); after a hitch or a hidden tab the tail spring
   starts again instead of one flick. Beg checked in the app: raised paws
   clear of her chest with `sitBack`.
+
+### Closer to a real cat (2026-12-26)
+- Track (`TRACK`, motion-cat.js): walking straight, her paws come in toward
+  one line, 4.1 cm from the middle instead of 7. Off when turning, at a run,
+  and on narrow ground. Footfalls unchanged.
+- Shoulder blades swing and lift more; breathing a little deeper; at rest her
+  weight shifts slowly (`drift`, `restW`).
+- Head on springs (`turnTo`, app.js): sitting down after a walk, head turn
+  worst 106 to 41 rad/s2; run and stop, chest 50 to 33, hips 41 to 22 m/s2.
+- Idle glances (`brain.idleLook`): over half a minute sitting she looks off
+  into the room and back (up to 30 degrees); before, her head never moved.
+  Her body doesn't turn for a glance. Ears turn one at a time, near ear first.
+- Tail: at ease it lies still, with a slow sweep or a flick of the tip now
+  and then; walking, it swings once a stride. It used to jump 95 degrees in
+  one frame when a greeting began or ended (`tailUp` was on or off): now it
+  swings there (`tailNow`, motion-cat.js), 4 degrees a frame. Furniture can
+  still want a joint elsewhere at once: at most 9 rad/s (`tailWas`, motion.js).
+- Not better: jumps (head 207 m/s2, as before). Paws still slide a few cm
+  when she sets off while turning, as before.

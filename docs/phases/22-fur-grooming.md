@@ -119,3 +119,21 @@ the graphics chip; it would only add download); he picked shine and tufts.
   sets off; running 2.3 to 3; never past 4. First try was half as strong
   again: too much for a coat.
 - Test: `tools/qa/sway.mjs`, 8 checks, half a minute.
+
+### Step 5, face and coat closer to a real cat (2026-12-26)
+Merlin: "resemble a real cat in terms of movement and fur".
+- Whiskers (`addWhiskersLonghair`): 8 on each side of the muzzle, 2 over each
+  eye; they fan out with her mood, never thinner than about a pixel.
+- Eyes fill the model's sockets (`FACE_LONGHAIR.eyeRadius`), lids in seal
+  brown, a smooth eyeball (`eyeDome`, `headTurn`: the model's own eye is
+  carved in facets that glinted). Pupils narrow by day, wide at night.
+- `softenCoat`: the model's coat is carved and painted in. Body, chest, neck
+  and thighs are smoothed (shape, colour, slopes), so no dark scratches and
+  hard flakes. The skin is drawn from both sides: slopes on the back of a
+  flake must NOT be turned round, or pale specks show.
+- `FUR_GLOW` .36 tips the smoothed slopes up a little: without it chest and
+  belly came out darker than before. .6 was too bright.
+- A pinhole in the model beside her nose is closed (`HOLE`).
+- Cost, close up, 6 layers, test machine (software 3D), new against build
+  631: 1807/1820 and 1689/1957 ms a frame. Loading 13.7/13.2 and 14.5/14.6 s.
+  Phone fps NOT read.
