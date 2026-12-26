@@ -548,6 +548,15 @@ export class Hall {
   get up() { return H.up; }
   // The middle of the lower flight's tread i (0 at the bottom), at its height.
   treadSpot(i) { const S = H.stairs; return V(S.x0 + (i + .5) * S.tread, (i + 1) * S.rise, (S.lowZ[0] + S.lowZ[1]) / 2); }
+  // The step of either flight at (x, z), for her at height `ref`: its middle,
+  // its height, and the way along it that faces the open side (the rail).
+  // None on the floors and the half landing.
+  treadAt(x, z, ref) {
+    const S = H.stairs, [l0] = S.landX, low = ref < HALF - .1 && z > S.lowZ[0] - .1, high = ref > HALF + .1 && ref < H.up - .05 && z < S.highZ[1] + .1 && z > S.highZ[0] - .1;
+    if (!low && !high || ref < .05 || x < (low ? S.x0 : UPX) || x >= l0) return null;
+    const i = Math.floor((low ? x - S.x0 : l0 - x) / S.tread), mid = low ? S.x0 + (i + .5) * S.tread : l0 - (i + .5) * S.tread;
+    return {x: mid, y: this.groundAt(mid, z, ref), face: low ? Math.PI : 0};
+  }
   get stairFoot() { return this.stairPath(true)[0]; }
   get stairTop() { return this.stairPath(true).at(-1); }
 

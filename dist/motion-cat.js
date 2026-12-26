@@ -134,7 +134,10 @@ const TIMING = {
 // shoulders: how far hers come in toward the middle (a share of her stance).
 const TRACK = .42;
 // The longest a paw is up in a walking step (seconds).
-const SWING_MAX = +(AB.get('swing') || .36);
+// How soon she sinks when a planted leg runs short (bed-rim.mjs), how early (m), and
+// from how far through its swing a paw coming down counts.
+const SAG_W = 20, SAG_EARLY = .06, SAG_U = .7;
+const SWING_MAX = .36;
 // Slow, never quite repeating drift, about -1 to 1: for small shifts at rest.
 const drift = (t, k) => (Math.sin(t * .43 + k) + Math.sin(t * .27 + k * 2.3) + .6 * Math.sin(t * .71 + k * 4.1)) / 2.6;
 const _m = new THREE.Vector3(), _s = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);
@@ -505,7 +508,16 @@ export class MotionCat {
     this.galW = damp(this.galW || 0, air || riding ? 0 : this.runW || 0, 12, dt);
     const rw = this.galW, tw = (this.trotW || 0) * (1 - (this.runW || 0)), gph = Math.PI * 2 * this.phase;
     const flex = Math.cos(gph + .3), saw = Math.sin(gph + .5), rock = rw * .045 * Math.sin(gph - .5);
-    const pelY = c.y - (.02 + CARRY_LOW) * wwE - .006 * ((sw.LH || 0) + (sw.RH || 0)) * ww * (1 - rw - tw) + tw * .012 * Math.sin(2 * gph - .8) + rw * (.04 * Math.sin(gph - 1.9) - .005);
+    // (Over uneven ground, her bed's rim: a paw down on the low side can be
+    // past the end of its leg. She sinks on the others till it reaches.)
+    // (Eased in and out like a spring: following the leg straight, her hips
+    // jolted. A little early, so it is there when the leg needs it.)
+    {
+      const reach = this.cat.longhair && ctl.rim && walking && Math.max(...PAWS.map(k => gy(this.paws[k].pos))) - Math.min(...PAWS.map(k => gy(this.paws[k].pos))) > .03 ? Math.max(...PAWS.map(k => this.paws[k].swing && (this.paws[k].swing.u || 0) < SAG_U || this.paws[k].free ? -1 : this.rig.legs[k].reachShort || 0)) + SAG_EARLY : -1;
+      const sag = this.sag || 0, goal = clamp(sag + reach, 0, .1), W = SAG_W, d = sag - goal, v = this.sagV || 0, e = Math.exp(-W * dt), n = v + W * d;
+      this.sag = Math.max(0, goal + (d + n * dt) * e); this.sagV = (v - W * n * dt) * e;
+    }
+    const pelY = c.y - this.sag - (.02 + CARRY_LOW) * wwE - .006 * ((sw.LH || 0) + (sw.RH || 0)) * ww * (1 - rw - tw) + tw * .012 * Math.sin(2 * gph - .8) + rw * (.04 * Math.sin(gph - 1.9) - .005);
     const settled = c.y < this.h0 - .1; // resting on her body (sitting, lying)
     const swayH = .012 * ((sw.RH || 0) - (sw.LH || 0)) * ww * SWAY * (1 - tw);
     // (Reach: a lean forward and a dip of the front, so her mouth finds the food.)

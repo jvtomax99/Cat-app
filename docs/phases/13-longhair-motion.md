@@ -229,3 +229,26 @@ behind; washing was one paw to the mouth, over and over.
 - Reviewer check, fixed: asleep, her face was turned away from you (she now
   lies turned by `CURL_TURN`, app.js, in the bed and the tent); from a loaf she
   snapped up to wash her side; the wake-up shake never ran; far pats fell short.
+
+### Setting off, stairs, vacuum, bed rim (2026-12-26)
+All of it for the long-haired Mochi only; the first Mochi's `smooth.mjs` and
+`legs.mjs` print the same numbers as before, to the digit.
+- Paws sliding as she set off turning (`setoff.mjs`, one paw up to 23 cm): the
+  stride began wherever her last walk ended, and slow steps swung in slow
+  motion, so three paws were up and the fourth was dragged. Now the stride
+  starts with the paw furthest out of place (else the outside hind one), a
+  paw is up for at most .36 s (`SWING_MAX`), and a planted paw may trail a
+  little further while its leg still reaches. Slide while walking, `legs.mjs`,
+  seeds 777 and 5: 99 and 118 cm before, 10 and 7 after.
+- Stopping with a paw in the air it jumped 10 to 15 cm in one frame: it is now
+  set down from where it is.
+- Stairs: at rest she hung in the air, tipped down the slope, paws 40 to 90 cm
+  off the steps. Now she turns along one step and settles on it (`treadAt`,
+  hall.js; `brain.stair`, app.js); no curling up, rolling over or side
+  washing there.
+- Vacuum: sat on it, her back end hung in the air behind. Her middle is now
+  over its middle (`rideOffset`, app.js).
+- Bed rim (`bed-rim.mjs`): she sinks a little when a leg runs short (`sag`,
+  motion-cat.js). Worst stretch 9.8 to 5.7 cm, over 2 cm 3.7% to .7% of frames.
+- Left: turning round on the counter as she sits, a front leg stretches 6 cm;
+  chasing the toy, paws still slide (`legs.mjs`, play, 35 cm in 2 minutes).

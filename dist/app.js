@@ -924,7 +924,7 @@ function shakeOut() { if (LONGHAIR && !reduceMotion && !pet.sleeping && !brain.j
 // and a wipe down her cheek, or round to lick the fur of her side.
 function washNow(t) {
   const w = brain.wash ??= {for: null, side: false};
-  if (w.for !== brain.actStart) { w.for = brain.actStart; w.side = LONGHAIR && brain.mode === 'idle' && !brain.perch && brain.actUntil - t > 2 && Math.random() < .45; }
+  if (w.for !== brain.actStart) { w.for = brain.actStart; w.side = LONGHAIR && brain.mode === 'idle' && !brain.perch && !brain.stair && brain.actUntil - t > 2 && Math.random() < .45; }
   // (Two and a bit licks, then the wipe.)
   const u = (t - brain.actStart) % 2.3;
   w.wipe = !LONGHAIR || w.side ? 0 : smoothstep(u, .95, 1.25) * (1 - smoothstep(u, 1.95, 2.25)); w.down = smoothstep(u, 1.25, 1.95);
@@ -1504,7 +1504,10 @@ function updateCat(dt, t) {
   }
   // Riding the robot vacuum: she goes where it goes, facing the way it does.
   if (brain.perch === 'vacuum' && !J && place === kitchen) {
-    brain.pos.x = kitchen.vacuum.position.x; brain.pos.z = kitchen.vacuum.position.z;
+    // (Her middle over its middle, not her front paws: sat with those on the
+    // centre, her whole back end hung in the air behind it.)
+    brain.rideAt = damp(brain.rideAt ?? rideOffset(a), rideOffset(a), 2, dt);
+    brain.pos.x = kitchen.vacuum.position.x + Math.sin(brain.heading) * brain.rideAt; brain.pos.z = kitchen.vacuum.position.z + Math.cos(brain.heading) * brain.rideAt;
     if (a !== 'prejump') desiredHeading = kitchen.vac.heading;
   }
   if (a === 'eat') desiredHeading = angleTo(brain.pos, brain.eatAt || bowl.position);
@@ -1529,6 +1532,17 @@ function updateCat(dt, t) {
   const onward = brain.perch && !J && ['land', 'poise', 'sit'].includes(a) ? chainNext() : null;
   if (onward) desiredHeading = angleTo(brain.pos, onward);
   else if (brain.perch && !J && ['sit', 'loaf', 'catnap', 'groom', 'land'].includes(a)) desiredHeading = a === 'catnap' && brain.napFace != null && brain.perch === 'shelfHigh' ? brain.napFace : PERCHES[brain.perch].face;
+  // On a flight of stairs, anything but walking she does along one step, side
+  // on to the way up: a step is half her length, and settled down the slope
+  // she hung over it with her legs in the air. (Once turned, her body comes
+  // down on to that step, `stairW`; she sits or lies down only then.)
+  brain.stair = LONGHAIR && place === hall && !brain.perch && !J && !pc && a !== 'walk' ? hall.treadAt(brain.pos.x, brain.pos.z, brain.elevation) : null;
+  if (brain.stair) {
+    desiredHeading = brain.stair.face;
+    brain.pos.x += clamp(brain.stair.x - brain.pos.x, -.25 * dt, .25 * dt);
+    if (Math.abs(Math.atan2(Math.sin(desiredHeading - brain.heading), Math.cos(desiredHeading - brain.heading))) < .3) brain.stairDown = true;
+  } else brain.stairDown = false;
+  brain.stairW = damp(brain.stairW || 0, brain.stairDown ? 1 : 0, 6, dt);
   // Settled to watch something (the fire, say): she faces it.
   if (desiredHeading === null && brain.faceAt && !brain.perch && !J && ['sit', 'loaf', 'catnap', 'groom'].includes(a)) desiredHeading = angleTo(brain.pos, brain.faceAt);
   // In the kitchen's tent she lies along it, facing out of the front.
@@ -1579,6 +1593,10 @@ function updateCat(dt, t) {
     const hy = place.rampAt(brain.pos.x - sn * HIPS_BACK, brain.pos.z - cs * HIPS_BACK, ref), fy = place.rampAt(brain.pos.x + sn * .15, brain.pos.z + cs * .15, ref);
     brain.elevation = Math.abs(hy - ref) > .6 ? damp(ref, hy, 8, dt) : hy;
     brain.slope = damp(brain.slope || 0, Math.atan2(fy - hy, HIPS_BACK + .15) * STAIR_TILT, 10, dt);
+    if (brain.stairW > .001) {
+      if (brain.stair) brain.stairY = brain.stair.y;
+      brain.elevation = lerp(brain.elevation, brain.stairY, brain.stairW);
+    }
     if (place === hall) { const lv = hall.setLevel(hall.levelAt(brain.elevation)), wg = hall.setWing(hall.wingAt(brain.pos)); if (lv || wg) applyLevel(); }
   } else if (!J && place === room && !brain.perch) {
     // Stepping into or out of her study bed: as on the stairs, her hips stay
@@ -1776,6 +1794,9 @@ function updateCat(dt, t) {
   // (Sitting or lying at ease, awake or not, her tail rests between its moves.)
   tail.calm = ['sit', 'loaf', 'sleep', 'catnap', 'groom', 'land'].includes(a) && !brain.watching && !brain.dogWatch && brain.mode === 'idle';
   if (e === 'joy' || e === 'love' || e === 'excited') tail = {amp: Math.max(tail.amp, .45), speed: Math.max(tail.speed, 3)};
+  // (On a step of the stairs: standing till she has turned along it; no
+  // curling up or rolling over there, it isn't deep enough.)
+  if (brain.stair) { if (!brain.stairDown) pose = 'stand'; else if (['sleep', 'curl', 'belly', 'lick'].includes(pose)) pose = 'loaf'; }
   const knead = t < brain.kneadUntil || brain.mode === 'brush' || t < brain.strokeUntil || a === 'belly';
 
   const jumpNow = J ? jumpAt(J, t - J.start) : null;
@@ -1801,7 +1822,7 @@ function updateCat(dt, t) {
     tailBounds: !brain.perch && brain.elevation > .05 && Math.hypot(brain.pos.x - bed.position.x, brain.pos.z - bed.position.z) < place.bedRadius ? {x: bed.position.x, z: bed.position.z, r: place.bedRadius} : null,
     tailSolids: tailSolids(),
     // (On the hall's stairs: the step under each paw, and the slope.)
-    ground: place.rampAt && !J && !brain.perch ? stairGround : place === room && !J && !brain.perch && Math.hypot(brain.pos.x - bed.position.x, brain.pos.z - bed.position.z) < room.bedR + 1.2 ? bedGround : null, slope: brain.slope || 0,
+    ground: place.rampAt && !J && !brain.perch ? stairGround : place === room && !J && !brain.perch && Math.hypot(brain.pos.x - bed.position.x, brain.pos.z - bed.position.z) < room.bedR + 1.2 ? bedGround : null, rim: place === room, slope: brain.slope || 0,
   });
 
   // Screen anchor above the head for particles, and the face's rough
@@ -2762,6 +2783,9 @@ function vacuumLife(t) {
   }
 }
 const vacAt = () => kitchen.vacuum.position;
+// Riding it: how far ahead of its middle her root is, so that what she rests
+// on (sitting, 50 cm behind her root to 12 ahead) is over the disc.
+const rideOffset = act => !LONGHAIR ? 0 : ['loaf', 'catnap', 'sleep'].includes(act) ? -.08 : .19;
 // Up to a spot a little way off it, on her side.
 function nearVacuum(dist) {
   const p = vacAt(), dx = brain.pos.x - p.x, dz = brain.pos.z - p.z, d = Math.max(.01, Math.hypot(dx, dz));
@@ -2830,7 +2854,9 @@ function vacuumRide() {
     brain.vacRide = false;
     // It waits for her (it's polite), and up she hops.
     v.wait = Math.max(v.wait, clockNow + 2.4);
-    leap(vacAt(), PERCHES.vacuum.top, 'vacuum', () => {
+    // (She lands where she'll sit: a little past its middle.)
+    const at = vacAt(), dx = at.x - brain.pos.x, dz = at.z - brain.pos.z, off = brain.rideAt = rideOffset('sit'), k = off / Math.max(.01, Math.hypot(dx, dz));
+    leap(new THREE.Vector3(at.x + dx * k, 0, at.z + dz * k), PERCHES.vacuum.top, 'vacuum', () => {
       brain.perchUntil = clockNow + rand(40, 70); // rides till it heads home, mostly
       setActivity(Math.random() < .5 ? 'loaf' : 'sit');
       later(.6, () => { meow('chirp', 'reply'); if (Math.random() < .6) say(pick(['Onward!', 'Chauffeur, please.', 'Wheee.', 'To the bowl, please.']), 2200); });
