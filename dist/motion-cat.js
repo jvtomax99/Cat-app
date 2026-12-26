@@ -133,6 +133,8 @@ const TIMING = {
 // Walking, a cat sets its paws down nearly on one line, not under its
 // shoulders: how far hers come in toward the middle (a share of her stance).
 const TRACK = .42;
+// The longest a paw is up in a walking step (seconds).
+const SWING_MAX = +(AB.get('swing') || .36);
 // Slow, never quite repeating drift, about -1 to 1: for small shifts at rest.
 const drift = (t, k) => (Math.sin(t * .43 + k) + Math.sin(t * .27 + k * 2.3) + .6 * Math.sin(t * .71 + k * 4.1)) / 2.6;
 const _m = new THREE.Vector3(), _s = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);
@@ -314,8 +316,23 @@ export class MotionCat {
     const runStride = clamp(gait / RUN_HZ, .5, 1.25), runDuty = clamp(RUN_STANCE / runStride, .24, .4);
     const stride = lerp(lerp(clamp(.3 + .3 * gait, .36, .8) * STRIDE_K, clamp(.35 + .2 * gait, .6, .78), trotW), runStride, runW); // metres-equivalent per cycle at her size
     const walkDuty = clamp(.64 - .1 * (gait - .62), .42, .66);
+    const cycle = stride / Math.max(gait, .05), own = !!this.cat.longhair;
+    const dutyOf = front => lerp(lerp(LONG ? Math.min(walkDuty, front ? .62 : .57) : walkDuty, .45, trotW), front ? runDuty - .01 : runDuty, runW);
+    // (Slow, a cat's steps don't slow down with her: each paw is up for about
+    // as long, and stays down longer in between. Swung in slow motion, three
+    // paws were up at once as she set off and the fourth was dragged round.)
+    const slowDuty = front => { const d = dutyOf(front); return own ? Math.max(d, Math.min(.8, 1 - SWING_MAX / cycle)) : d; };
+    // (Setting off from a stand, the stride starts at the lift of a paw, the
+    // one furthest from its place or, all in place, the hind one on the outside
+    // of her turn: started wherever her last walk ended, a paw could be half
+    // way through a step it never began.)
+    if (own && walking && !this.wasWalking && PAWS.every(k => this.paws[k].pos && !this.paws[k].swing && !this.paws[k].free)) {
+      let first = this.yawRate < 0 ? 'LH' : 'RH', most = .04;
+      for (const k of PAWS) { const l = root.worldToLocal(_m.copy(this.paws[k].pos)).sub(this.homeLocal(k, _s)), d = Math.hypot(l.x / .55, l.z); if (d > most) { most = d; first = k; } }
+      this.phase = (PHASE[first] + slowDuty(first[1] === 'F')) % 1;
+    }
+    this.wasWalking = walking;
     if (walking) this.phase = (this.phase + gait * dt / stride) % 1;
-    const cycle = stride / Math.max(gait, .05);
     // Each paw: planted, swinging, or free.
     const fwdW = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading));
     const sw = {};
@@ -345,17 +362,25 @@ export class MotionCat {
         pw.pos.copy(homeW);
         continue;
       }
+      // (Stopping with a paw in the air, it is set down where she stands from
+      // where it is now. Aimed there half way through a walking step, it
+      // jumped 10 to 15 cm in one frame.)
+      if (own && !walking && pw.swing?.gait) { pw.swing = {from: pw.pos.clone(), t0: t - dt, dur: .2, h: .015}; this.lastStep = t; }
       if (walking || pw.swing?.gait) {
         // (A standing step still under way as she sets off becomes a quick
         // walking step; left as it was, nothing here would finish it, and the
         // paw would stay down and be dragged until she stopped.)
         if (pw.swing && !pw.swing.gait) pw.swing = {gait: true, early: true, from: pw.pos.clone(), t0: t};
-        const duty = lerp(lerp(LONG ? Math.min(walkDuty, front ? .62 : .57) : walkDuty, .45, trotW), front ? runDuty - .01 : runDuty, runW);
+        // (A step under way keeps the length it began with.)
+        const duty = pw.swing ? pw.swing.duty ?? dutyOf(front) : slowDuty(front), slow = own && duty > dutyOf(front) + .001 ? duty : undefined;
         const p =((this.phase - lerp(lerp(PHASE[k], PHASE_TROT[k], trotW), PHASE_RUN[k], runW)) % 1 + 1) % 1;
         const inSwing = walking && p >= duty, near = walking && p >= duty - .12; // (its swing, or about to be)
         if (!inSwing) pw.sat = false;
         if (inSwing && !pw.swing && !pw.sat) {
-          pw.swing = {gait: true, from: pw.pos.clone(), t0: t};
+          // (Its turn already part gone, as she picks up speed: the whole step
+          // in what is left of it, or a quick one if that is too little.)
+          const late = own ? (p - duty) / (1 - duty) : 0;
+          pw.swing = late > .5 ? {gait: true, early: true, from: pw.pos.clone(), t0: t} : {gait: true, from: pw.pos.clone(), t0: t, duty: slow, p0: late > .1 ? p : undefined};
         }
         // A planted paw left too far behind (or beside) takes its step now,
         // a quick one, rather than being dragged until its turn comes.
@@ -365,19 +390,22 @@ export class MotionCat {
         // a front paw tripped this at the end of every stance and
         // stutter-stepped before its real swing. Tripped just before its own
         // swing, that swing simply starts a little early.)
-        if (walking && !pw.swing && !PAWS.some(q => q !== k && this.paws[q].swing?.early)) {
-          const lp = root.worldToLocal(_m.copy(pw.pos));
+        // (Nearly at the end of its leash, it needn't wait for another paw's
+        // quick step, as long as its partner and one more are down.)
+        const lp = root.worldToLocal(_m.copy(pw.pos)), up = PAWS.filter(q => q !== k && this.paws[q].swing);
+        const urgent = own && up.length < 2 && !up.some(q => q[1] === k[1]) && Math.hypot((lp.x - home.x) / LEASH.x, (lp.z - home.z) / LEASH_Z(speed)) > .8 * this.reach[k];
+        if (walking && !pw.swing && (urgent || !up.some(q => this.paws[q].swing.early))) {
           const rk = this.reach[k], lz = Math.max(.65 * LEASH_Z(speed) * rk * rk, duty * stride / 2 + (front ? .05 : 0) + .06);
           // (Behind her, about to go past straight: within a centimetre, or a
           // frame's travel, of it.)
           const stretched = p > duty / 2 && (this.rig.legs[k].reachShort || 0) > -Math.max(.01, speed * dt);
-          if (stretched || Math.hypot((lp.x - home.x) / (.65 * LEASH.x * rk * rk), (lp.z - home.z) / lz) > 1) pw.swing = near ? {gait: true, from: pw.pos.clone(), t0: t} : {gait: true, early: true, from: pw.pos.clone(), t0: t};
+          if (stretched || Math.hypot((lp.x - home.x) / (.65 * LEASH.x * rk * rk), (lp.z - home.z) / lz) > 1) pw.swing = near ? {gait: true, from: pw.pos.clone(), t0: t, duty: slow} : {gait: true, early: true, from: pw.pos.clone(), t0: t};
         }
         if (pw.swing?.gait) {
           const early = pw.swing.early;
           // (A swing started a little early moves from the moment it starts,
           // not from when its turn would have come.)
-          const u = early ? Math.min(1, (t - pw.swing.t0) / .18) : walking ? Math.min(1, Math.max((p - duty) / (1 - duty), (t - pw.swing.t0) / ((1 - duty) * cycle))) : Math.min(1, pw.swing.u + dt / .15);
+          const u = early ? Math.min(1, (t - pw.swing.t0) / .18) : walking ? Math.min(1, Math.max(pw.swing.p0 ? (p - pw.swing.p0) / (1 - pw.swing.p0) : (p - duty) / (1 - duty), (t - pw.swing.t0) / ((1 - duty) * cycle))) : Math.min(1, pw.swing.u + dt / .15);
           if (early ? u >= 1 : !walking && u >= 1 || walking && !near) {
             // Down: where the leg will be upright mid-stance. (A quick step
             // that lands late in its own swing window counts as that swing.)
@@ -448,8 +476,13 @@ export class MotionCat {
       if (pw.free || J) continue;
       const home = this.homeLocal(k), loc = root.worldToLocal(pw.pos.clone());
       const rk = this.reach[k], dx = loc.x - home.x, dz = loc.z - home.z, e = Math.hypot(dx / (LEASH.x * rk), dz / (LEASH_Z(speed) * rk));
-      if (e <= 1) continue;
-      loc.x = home.x + dx / e; loc.z = home.z + dz / e;
+      // (Walking, the long-haired Mochi's leg can follow a little further than
+      // that before it is out straight: planted, the paw stays where it is,
+      // and out straight, it comes along from there.)
+      const far = !this.cat.longhair || !walking ? 1 : pw.swing || (this.rig.legs[k].reachShort || 0) < -.005 ? 1.3 : clamp(pw.e || 1, 1, 1.3);
+      pw.e = Math.min(e, far);
+      if (e <= far) continue;
+      loc.x = home.x + dx * far / e; loc.z = home.z + dz * far / e;
       const y = pw.pos.y;
       pw.pos.copy(root.localToWorld(loc)).setY(y);
       if (pw.swing?.from) pw.swing.from.copy(pw.pos);
