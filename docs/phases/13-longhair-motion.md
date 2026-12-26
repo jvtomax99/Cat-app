@@ -256,3 +256,6 @@ All of it for the long-haired Mochi only; the first Mochi's `smooth.mjs` and
   motion-cat.js). Worst stretch 9.8 to 5.7 cm, over 2 cm 3.7% to .7% of frames.
 - Left: turning round on the counter as she sits, a front leg stretches 6 cm;
   chasing the toy, paws still slide (`legs.mjs`, play, 35 cm in 2 minutes).
+- Reviewer check, fixed: "Go now" to an upstairs room while she sat on a step
+  put her downstairs; stopped on the bottom step going up she never settled;
+  the hall flickered between floors as she settled half way up the upper flight.

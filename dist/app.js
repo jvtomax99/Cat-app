@@ -1599,6 +1599,9 @@ function updateCat(dt, t) {
     brain.slope = damp(brain.slope || 0, Math.atan2(fy - hy, HIPS_BACK + .15) * STAIR_TILT, 10, dt);
     if (brain.stairW > .001) {
       if (brain.stair) brain.stairY = brain.stair.y;
+      // (Put somewhere else, "Go now" to another room or floor: the step she
+      // was on is forgotten, or it pulled her down through the floor.)
+      else if (Math.abs(brain.elevation - brain.stairY) > .9) brain.stairW = brain.stairW1 = 0;
       brain.elevation = lerp(brain.elevation, brain.stairY, brain.stairW);
     }
     if (place === hall) { const lv = hall.setLevel(hall.levelAt(brain.elevation)), wg = hall.setWing(hall.wingAt(brain.pos)); if (lv || wg) applyLevel(); }

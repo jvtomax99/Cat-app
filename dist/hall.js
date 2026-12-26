@@ -515,7 +515,9 @@ export class Hall {
     if (p.z < -.45 && p.x > (this.wing === 'bathroom' ? 6.6 : 7.4)) return 'bathroom';
     return p.z < (this.wing === 'bedroom' || this.wing === 'bathroom' ? .1 : -.6) ? 'bedroom' : 'landing';
   }
-  levelAt(y) { return y > HALF + 2.5 ? 'up' : 'down'; }
+  // (A step of the upper flight is just at the middle: it changes a little
+  // past it either way, or it flickered as she settled there.)
+  levelAt(y) { return y > HALF + 2.5 + (this.level === 'up' ? -.3 : .3) ? 'up' : 'down'; }
   // Between the floors (on a step or the half landing).
   onStairs(y) { return y > .05 && y < H.up - .05; }
   // What a paw at (x, z) stands on, for her at height `ref`: the highest
@@ -557,7 +559,7 @@ export class Hall {
   // None on the floors and the half landing.
   treadAt(x, z, ref) {
     const S = H.stairs, [l0] = S.landX, low = ref < HALF - .1 && z > S.lowZ[0] - .1, high = ref > HALF + .1 && ref < H.up - .05 && z < S.highZ[1] + .1 && z > S.highZ[0] - .1;
-    if (!low && !high || ref < .05 || x < (low ? S.x0 : UPX) || x >= l0) return null;
+    if (!low && !high || x < (low ? S.x0 : UPX) || x >= l0) return null;
     const i = Math.floor((low ? x - S.x0 : l0 - x) / S.tread), mid = low ? S.x0 + (i + .5) * S.tread : l0 - (i + .5) * S.tread;
     return {x: mid, y: this.groundAt(mid, z, ref), face: low ? Math.PI : 0};
   }
