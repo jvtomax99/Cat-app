@@ -192,11 +192,15 @@ speed went in the last frame or two.
   chest, reach, touch down 2 to 5 frames before the hind ones and stay there.
 - Body: tips up along the path (front end starts just before she goes), nose
   down to meet the floor, folds into the crouch as she lands.
-- Worst change of speed, mantel up and down (`smooth.mjs`): head 207 to @H,
-  chest 199 to @C, hips 198 to @P m/s2. What is left is the push itself: the
+- Worst change of speed, mantel up and down (`smooth.mjs`): head 207 to 148,
+  chest 199 to 134, hips 198 to 156 m/s2. What is left is the push itself: the
   height sets the speed she needs, her leg length how little way she has to
   get it. "Frames over the limit" (30) stays about 70 and is no use for a
   jump: gravity for her size is 32, so every frame of a true fall counts.
   `jump.mjs` takes gravity off.
 - Same for the first Mochi (one code path): head 202 to 220 coming down from
   the mantel, the rest better.
+- Reviewer check, fixed: jumping off the vacuum dragged her paws along; leaping
+  out of a run, a hind paw could push on thin air.
+- Seen, not from this: walking over one spot in the study a leg stretches up to
+  8 cm (`legs.mjs`; 8.7 in build 637).
