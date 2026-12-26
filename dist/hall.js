@@ -9,7 +9,7 @@
 // units per metre.
 //
 // How far her body rides over the line through the treads, in risers (see rampAt).
-const STAIR_LIFT = .5;
+const STAIR_LIFT = .5, TOP_EASE = .6;
 // The stairs: a dog-leg at the east end. The lower flight runs east along
 // the front wall (twelve risers of 5/12 to a half landing at y 5), the upper
 // flight comes back west along the kitchen's wall, to the upper floor at
@@ -534,7 +534,13 @@ export class Hall {
     // treads' noses, which stand up to half a riser above it, come up
     // through her chest: a riser is nearly her hips' height. The lift eases
     // in and out over the first and last half step.)
-    const lift = (y, lo, hi) => y + Math.max(0, Math.min((this.lift ?? STAIR_LIFT) * S.rise, y - lo, hi - y));
+    // (The upper flight's line meets the landing half a riser below its floor;
+    // STAIR_LIFT makes that up exactly, so a smaller `this.lift` grows to it
+    // over the last of the climb, or she popped up 13 cm at the top.)
+    const lift = (y, lo, hi) => {
+      const own = this.lift ?? STAIR_LIFT, near = hi === H.up ? Math.min(1, Math.max(0, 1 - (hi - S.rise / 2 - y) / TOP_EASE)) : 0;
+      return y + Math.max(0, Math.min((own + (STAIR_LIFT - own) * near) * S.rise, y - lo, hi - y));
+    };
     if (ref < HALF + .6 && z >= S.lowZ[0] - .3 && x > S.x0 - S.tread / 2 && x < l0) return lift(Math.min(HALF, (x - S.x0 + S.tread / 2) * k), 0, HALF);
     // (The line of the upper flight begins half a tread before its first step,
     // as the lower one's does: begun at the step, she popped up 42 cm in one

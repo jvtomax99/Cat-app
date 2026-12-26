@@ -509,7 +509,9 @@ export class MotionCat {
       loc.x = home.x + dx * far / e; loc.z = home.z + dz * far / e;
       const y = pw.pos.y;
       pw.pos.copy(root.localToWorld(loc)).setY(y);
-      if (pw.swing?.from) pw.swing.from.copy(pw.pos);
+      // (The long-haired Mochi's step still starts from the ground it left:
+      // begun again from up in the air, the paw shot up 70 cm in one frame.)
+      if (pw.swing?.from) { const fy = pw.swing.from.y; pw.swing.from.copy(pw.pos); if (this.cat.longhair) pw.swing.from.y = fy; }
       if (!walking && !pw.swing) { pw.swing = {from: pw.pos.clone(), t0: t, dur: .22, h: .04}; this.lastStep = t; }
     }
 

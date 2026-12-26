@@ -23,6 +23,8 @@ const state = () => page.evaluate(() => {
 const side = async (s, n, dist = 6, yaw = -.35) => { await look({focus: [s.x, s.y + .6, s.z], yaw, pitch: .22, dist}); await shot(n); };
 
 await page.evaluate(() => kitten.goTo('hall'));
+// (Her height's largest change in one frame, all the way up and down.)
+await page.evaluate(() => { const u = kitten.cat.update; let y = null; window.POPS = {most: 0}; kitten.cat.update = (...a) => { u.apply(kitten.cat, a); const B = kitten.brain, d = y === null || B.activity !== 'walk' || kitten.placeId(kitten.place) !== 'hall' ? 0 : Math.abs(B.elevation - y); y = B.elevation; if (d > POPS.most) POPS = {most: d, at: [B.pos.x, B.elevation, B.pos.z].map(v => +v.toFixed(2))}; }; });
 await step(30);
 await page.evaluate(() => kitten.climbTo(true, () => kitten.setActivity('sit', 30)));
 let s = await state(), last = s.y, maxDrop = 0, worstPaw = 0, snaps = [1.2, 3.5, 5, 7.5, 10], frames = 0;
@@ -64,6 +66,7 @@ while (frames < 3200) {
 check('down the stairs and on to the kitchen', s.place === 'kitchen' && s.y < .05, JSON.stringify(s));
 check('going down she never climbs back up', rose < .15, `largest rise ${rose.toFixed(2)}`);
 check('her planted paws stand on the steps going down', worstPaw < .03, `worst ${worstPaw.toFixed(3)}`);
+{ const p = await page.evaluate(() => POPS); check('her height never jumps in one frame', p.most < .08, `most ${(p.most * 100).toFixed(1)}cm at ${p.at}`); }
 check('no errors', !errors.length, errors.slice(0, 3).join(' | '));
 console.log(`${results.filter(Boolean).length} of ${results.length} passed`);
 await close();

@@ -280,3 +280,7 @@ Long-haired Mochi only; the first Mochi moves as before.
 - Petting, brushing and swatting on a step: `tools/qa/stairs-care.mjs`.
 - Left: setting off from a step, and stopping half way up to be petted, a paw is
   up to 28 cm off for under a second; swatting at the ball, 5 cm of stretch.
+- Reviewer check, fixed: her body popped 13 cm in one frame at the top of the
+  upper flight (new; `TOP_EASE` in hall.js, and stairs.mjs now checks for it);
+  running down, a stepping paw shot up 70 cm in one frame (`swing.from` was
+  begun again from the air).
