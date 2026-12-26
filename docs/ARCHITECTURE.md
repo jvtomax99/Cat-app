@@ -348,6 +348,12 @@ Pictures from Runway (painting, window view) in `models/bedroom/src/`. The Meshy
   kitchen's is in `layout()`; the study has none yet) minus her bed while
   she's in it and the counter while she sits in the sink, plus the vacuum
   where it is. Shapes: `box`, `cyl`, `rbox` (turned box, the tent).
+- **Jumps**: `jumpArc` works out one jump (push, flight, landing), `jumpAt`
+  where she is in it; app.js sends `ctl.jump` (how far through each part,
+  where she'll land, the surface's height `floor`) and `airTilt`. In
+  `motion-cat.js` each paw has a `mode` (push, fly, touch; `jumpPaw`), and
+  `pw.ease` joins one to the next. Small hops and pounces (`ctl.lift`)
+  still use the older `air` branch.
 - **No tail joint jumps**: after that, `MotionRig` lets each one turn at most
   9 rad/s toward where it should be (`tailWas`), then clears floor and
   furniture once more (without that it went through the lamp), never past

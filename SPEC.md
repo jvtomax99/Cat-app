@@ -33,6 +33,10 @@ the phone's browser and can be added to the home screen.
   2026-12-26). Done when: she has whiskers and whole eyes, no dark scratches
   in her coat, looks about while she sits, and her tail never jumps from one
   place to another.
+- **She jumps like a cat** (preview, phase 14b; Merlin 2026-12-26). Done when:
+  her hind paws push off while still on the floor, she tucks in the air, her
+  front paws touch down first and her legs take up the landing
+  (`tools/qa/jump.mjs`), and Merlin says it looks right.
 - **She moves like a cat.** Done when: the walk matches measured cat numbers
   with no stutter-step, she trots for every run and gallops only flat out,
   no leg stretched more than ~4 cm (`tools/qa/legs.mjs`).

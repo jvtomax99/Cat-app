@@ -1179,14 +1179,14 @@ const JUMP_G = 32;
 // How fast a turn may pick up or lose pace (rad/s2).
 const TURN_ACC = 40;
 function jumpArc(up, dist) {
-  for (let clear = .12 + .06 * dist; ; clear += .04) {
+  for (let clear = .12 + .06 * dist, n = 0; ; clear += .04, n++) {
     const rise = Math.max(up, 0) + clear, fall = Math.max(-up, 0) + clear;
     const push = lerp(.08, .13, smoothstep(rise, .2, 3)), land = lerp(.09, .17, smoothstep(fall, .2, 3));
     // (Speed leaving and arriving; half of push x speed is climbed on the way
     // to that speed, and the same for the landing.)
     const speed = (h, T) => Math.sqrt((JUMP_G * T / 2) ** 2 + 2 * JUMP_G * h) - JUMP_G * T / 2;
     const v0 = speed(rise, push), v1 = speed(fall, land), air = (v0 + v1) / JUMP_G, vx = dist / (push / 2 + air + land / 2);
-    if (vx <= 5 && push + air + land >= .3) return {dur: push + air + land, push, land, v0, v1, vx, dist};
+    if ((vx <= 5 && push + air + land >= .3) || !(n < 500)) return {dur: push + air + land, push, land, v0, v1, vx, dist};
   }
 }
 // Where she is `s` seconds into a jump: how far across (0 to 1), how high
@@ -1771,7 +1771,7 @@ function updateCat(dt, t) {
     air: J ? clamp((t - J.start) / J.dur, 0, 1) : -1,
     // (Which part of the jump, and where she'll come down: her hind paws stay
     // planted while they push, her front paws reach for the landing.)
-    jump: jumpNow ? {push: jumpNow.push, fly: jumpNow.fly, land: jumpNow.land, left: Math.max(0, J.start + J.dur - t), dx: J.to.x - brain.pos.x, dy: J.toY - brain.elevation, dz: J.to.z - brain.pos.z, floor: (jumpNow.vy < 0 || jumpNow.fly >= 1 ? J.toY : J.fromY) - brain.elevation} : null,
+    jump: jumpNow ? {push: jumpNow.push, fly: jumpNow.fly, land: jumpNow.land, big: clamp((J.dur - .3) / .25, 0, 1), dx: J.to.x - brain.pos.x, dy: J.toY - brain.elevation, dz: J.to.z - brain.pos.z, floor: (jumpNow.vy < 0 || jumpNow.fly >= 1 ? J.toY : J.fromY) - brain.elevation} : null,
     // (Her body follows the way she's flying: nose up as she leaves, more the
     // steeper it is, nose down to meet the landing, level by the end of it.
     // Just before she goes, her front end is already coming up.)

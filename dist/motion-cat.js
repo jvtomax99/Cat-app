@@ -182,7 +182,8 @@ export class MotionCat {
     // folded up under her chest, the hind ones trailing long from the push,
     // then drawn up under her belly.
     const f = J.push < 1 ? 0 : J.fly, trail = front ? 0 : 1 - rise(f / .5);
-    const y = front ? .26 : lerp(.24, 0, trail), z = front ? .02 : lerp(.12, -.3, trail);
+    // (A short hop hardly folds them.)
+    const fold = lerp(.5, 1, J.big), y = front ? .26 * fold : lerp(.24 * fold, 0, trail), z = front ? .02 : lerp(.12, -.3 * fold, trail);
     out.set(h.x * .85, h.y + y - S.hips.y, h.z + z - S.hips.z).applyAxisAngle(X, -(this.tilt || 0)).add(pelvis.pos);
     let pitch = (front ? -.9 : lerp(-.5, -1.1, trail)) - (this.tilt || 0) * -1;
     // Then they reach for the landing, the front ones first; the hind ones
@@ -230,7 +231,8 @@ export class MotionCat {
     // walking, it had her step on the spot as she landed.)
     if (this.wasJump && !J) { this.vel.set(0, 0, 0); this.walkW = 0; }
     this.wasJump = !!J;
-    const riding = !!ctl.riding;
+    // (Jumping off it, she's on her own feet again.)
+    const riding = !!ctl.riding && !J;
 
     // (Turning counts too: her paws, a body's length apart, travel round as
     // she turns, so a turn on the spot is stepped round, not slid.)
@@ -310,6 +312,8 @@ export class MotionCat {
       // out straight or the push is over; the front paws are up at once, and
       // stay where they first touch down. (The rig measured the leg last frame.)
       if (J) {
+        // (Leaping out of a run, a paw in mid-stride has nothing to push on.)
+        if (!front && !pw.mode) { if (pw.swing?.gait && speed > .6) pw.mode = 'fly'; else pw.pos.y = gy(pw.pos); }
         pw.swing = null;
         if (front) { if (pw.mode !== 'touch') pw.mode = 'fly'; }
         else if (pw.mode !== 'fly' && pw.mode !== 'touch') pw.mode = J.push < 1 && (pw.mode !== 'push' || (this.rig.legs[k].reachShort || 0) < .02) ? 'push' : 'fly';

@@ -176,5 +176,27 @@ within the `docs/QA.md` targets; the first Mochi's numbers unchanged.
   head, the tail still jumping up to 37 degrees, the first Mochi's pupils
   changed too, a body turn already under way following a glance, idle sway
   and flicks with Reduce Motion on, whiskers set up again every frame.
-- Not better: jumps (head 207 m/s2, as before). Paws still slide a few cm
+- Jumps: next section. Paws still slide a few cm
   when she sets off while turning, as before.
+
+### Jumps (2026-12-26)
+What was wrong, on film (`tools/qa/jump.mjs`): all four paws let go of the
+floor in the frame the jump began, so she floated up in her standing pose,
+legs hanging; she fell at 1.4 times her own gravity; coming down, all her
+speed went in the last frame or two.
+- The path (`jumpArc`, `jumpAt`, app.js) is now push, flight, landing: speed
+  gained and lost on a smooth curve, nothing but gravity between. The mantel
+  takes .68 s (was .55).
+- Paws (`jumpPaw`, motion-cat.js): hind paws stay planted until the legs are
+  straight (4 to 5 frames), trail, then tuck up; front paws fold under her
+  chest, reach, touch down 2 to 5 frames before the hind ones and stay there.
+- Body: tips up along the path (front end starts just before she goes), nose
+  down to meet the floor, folds into the crouch as she lands.
+- Worst change of speed, mantel up and down (`smooth.mjs`): head 207 to @H,
+  chest 199 to @C, hips 198 to @P m/s2. What is left is the push itself: the
+  height sets the speed she needs, her leg length how little way she has to
+  get it. "Frames over the limit" (30) stays about 70 and is no use for a
+  jump: gravity for her size is 32, so every frame of a true fall counts.
+  `jump.mjs` takes gravity off.
+- Same for the first Mochi (one code path): head 202 to 220 coming down from
+  the mantel, the rest better.

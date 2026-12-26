@@ -1,8 +1,8 @@
 // Her jumps, close up: a film strip (one picture, frames left to right, top
 // to bottom) and the numbers that say whether it is a cat's jump. Quick: only
 // the frames in the strip are drawn.
-//   PERCH=mantel PART=up|down node tools/qa/jump.mjs    (OUT=qa-out/jump-up.png, SEED=7,
-//   EVERY=2 frames between pictures, STRIP=0 numbers only, KITCHEN=1 for a kitchen perch,
+//   PERCH=mantel PART=up|down node tools/qa/jump.mjs    (OUT=qa-out/jump-up.png, or .mp4 for a clip, SEED=7,
+//   EVERY=2 frames between pictures, STRIP=0 numbers only, KITCHEN=1 for a kitchen perch (or PERCH=vacuum PART=down),
 //   SIDE=1|-1 which side it's filmed from, FLAGS, JSON=file.json every frame)
 // Prints: how long the push, flight and landing take; the hardest change of
 // speed in each (m/s2; in flight, gravity taken off: a thrown thing reads 0);
@@ -23,8 +23,12 @@ await page.evaluate(([perch, part]) => {
     return f; };
   const until = (fn, n) => { for (let i = 0; i < n && !fn(); i++) tick(false); };
   kitten.brain.mode = 'idle';
-  kitten.jumpTo(perch, () => kitten.setActivity('sit', 1e9), 1e9);
-  if (part === 'down') { until(() => kitten.brain.perch === perch && !kitten.brain.jump && kitten.brain.activity === 'sit', 4000); until(() => false, 90); kitten.jumpDown(() => kitten.setActivity('sit', 1e9)); }
+  // (The vacuum: put straight on it, where it stands.)
+  if (perch === 'vacuum') { const b = kitten.brain, P = kitten.PERCHES.vacuum; b.pos.set(P.spot.x, 0, P.spot.z); b.elevation = P.top; b.perch = perch; b.perchUntil = 1e9; kitten.setActivity('sit', 1e9); }
+  else kitten.jumpTo(perch, () => kitten.setActivity('sit', 1e9), 1e9);
+  // (Docked, she'd hop off it by herself: straight down.)
+  if (perch === 'vacuum') kitten.jumpDown(() => kitten.setActivity('sit', 1e9));
+  else if (part === 'down') { until(() => kitten.brain.perch === perch && !kitten.brain.jump && kitten.brain.activity === 'sit', 4000); until(() => false, 90); kitten.jumpDown(() => kitten.setActivity('sit', 1e9)); }
   // (To just before the last leap of the way: the one that ends where we want.)
   until(() => kitten.brain.activity === 'prejump' && (part === 'down' || kitten.brain.perch === (kitten.PERCHES[perch].via || null)), 4000);
 }, [PERCH, PART]);
@@ -42,8 +46,12 @@ for (let i = 0; i < 160 && (landed < 26); i++) {
 }
 await close();
 if (STRIP) {
-  const cols = 6;
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '1', '-i', `${DIR}/%03d.png`, '-vf', `crop=390:295:15:65,scale=320:-1,tile=${cols}x${Math.ceil(shots / cols)}`, '-frames:v', '1', OUT]);
+  // (OUT ending in .mp4: a clip at her real speed instead of a strip.)
+  if (OUT.endsWith('.mp4')) execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(60 / EVERY), '-i', `${DIR}/%03d.png`, '-vf', 'crop=390:294:15:65', '-pix_fmt', 'yuv420p', OUT]);
+  else {
+    const cols = 6;
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '1', '-i', `${DIR}/%03d.png`, '-vf', `crop=390:295:15:65,scale=320:-1,tile=${cols}x${Math.ceil(shots / cols)}`, '-frames:v', '1', OUT]);
+  }
   fs.rmSync(DIR, {recursive: true, force: true}); console.log('wrote', OUT);
 }
 if (process.env.JSON) fs.writeFileSync(process.env.JSON, JSON.stringify(frames));
