@@ -270,8 +270,8 @@ export class MotionCat {
     if (name !== this.poseName) {
       const goingDown = LOW.has(name) && !LOW.has(this.poseName);
       const goingUp = !LOW.has(name) && LOW.has(this.poseName);
-      const rising = LYING.has(this.poseName) && this.poseName !== 'belly' && (name === 'sit' || name === 'beg'), lyingDown = LYING.has(name) && !LYING.has(this.poseName);
-      this.timing = this.poseName === 'belly' && this.cat.longhair && LOW.has(name) ? TIMING.unroll : rising ? TIMING.rise : goingDown || lyingDown ? TIMING.down : goingUp ? TIMING.up : LYING.has(name) ? TIMING.settle : TIMING.quick;
+      const rising = LYING.has(this.poseName) && this.poseName !== 'belly' && (name === 'sit' || name === 'beg' || name === 'lick'), lyingDown = LYING.has(name) && !LYING.has(this.poseName);
+      this.timing = this.poseName === 'belly' && this.cat.longhair && LOW.has(name) ? TIMING.unroll : rising ? TIMING.rise : (name === 'lick' || this.poseName === 'lick') && LOW.has(name) ? TIMING.settle : goingDown || lyingDown ? TIMING.down : goingUp ? TIMING.up : LYING.has(name) ? TIMING.settle : TIMING.quick;
       if ((ctl.poseRate ?? 6) >= 9 && !goingDown && !goingUp && !rising && !lyingDown) this.timing = TIMING.quick;
       // (The new pose picks up how the body was already moving and hands
       // over within a fraction of a second: starting from a standstill,
@@ -502,7 +502,7 @@ export class MotionCat {
       }
     }
     const dip = clamp((.5 - this.patAt.y) / .4, 0, 1);
-    pelvis.pos.x += .06 * lean; pelvis.pos.z += .075 * out - .02 * lean * (1 - Math.max(0, ctl.swatReach || 0)); pelvis.roll += SWAT_ROLL * .5 * lean; pelvis.pitch -= .09 * out * dip;
+    pelvis.pos.x += .06 * lean; pelvis.pos.z += (this.cat.longhair ? .1 : .075) * out - .02 * lean * (1 - Math.max(0, ctl.swatReach || 0)); pelvis.roll += SWAT_ROLL * .5 * lean; pelvis.pitch -= (this.cat.longhair ? .16 : .09) * out * dip;
     // Air: the body follows the arc (nose up rising, down falling).
     // She tips into it and levels out again as she lands (a spring, eased
     // both ways): set straight to the arc's slope, her whole body snapped
@@ -642,6 +642,6 @@ export class MotionCat {
     // popped up 5 cm.)
     if (air) this.airAt = t;
     const grounded = low || settled || c.tailFloor > .05 || this.walkW < .5 || t - (this.airAt ?? -9) < .6;
-    rig.apply(state, dt, t, {contact: !unsupported && grounded, bodyFloor: name !== 'drape' && (air || grounded), softLift: !!this.cat.longhair && !air && LOW.has(name) && name !== 'drape', floor: J ? J.floor : 0});
+    rig.apply(state, dt, t, {contact: !unsupported && grounded, bodyFloor: name !== 'drape' && (air || grounded), softLift: !!this.cat.longhair && !air && name !== 'drape', floor: J ? J.floor : 0});
   }
 }

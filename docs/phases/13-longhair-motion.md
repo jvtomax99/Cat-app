@@ -204,3 +204,28 @@ speed went in the last frame or two.
   out of a run, a hind paw could push on thin air.
 - Seen, not from this: walking over one spot in the study a leg stretches up to
   8 cm (`legs.mjs`; 8.7 in build 637).
+
+### Resting and washing (2026-12-26)
+What was wrong, on stills: lying down she looked like a low-standing cat, hind
+leg out to the side, front paws out, head up while asleep, tail straight out
+behind; washing was one paw to the mouth, over and over.
+- Her own resting poses (`POSES_LONGHAIR`, motion-cat.js; the first Mochi keeps
+  `POSES`): loaf with paws tucked away, upright sit, curled sleep with her chin
+  down, belly-up with loose paws, a deeper stretch.
+- Tail (`tailAround`, `drapeTail` in motion.js): it used to spend most of its
+  length going straight back before it curved; now it sets off to the side and
+  comes round her.
+- Settling: an elbow or knee touching the floor on its way past lifted her
+  whole body in one frame. The lift now eases (`softLift`): worst change of
+  speed going down into a loaf 95 to 5 m/s2, getting up off her back 181 to 11.
+- Washing (`washNow`, app.js): licks a paw and wipes it down her cheek, or
+  turns to lick her side (pose `lick`; on the floor, washes over 2 s). The paw
+  is put down gently (2670 to 55 m/s2).
+- A shake that runs from head to hips (`shakeOut`): after a brush, a wake-up
+  stretch, a drink at the tap, now and then by herself.
+- Checked: first Mochi's numbers identical (`?mochi=first`); furniture brushes
+  in 60 s of study life 18 (22 before), kitchen 0; mouth reaches bowl,
+  fountain, salmon and tap.
+- Reviewer check, fixed: asleep, her face was turned away from you (she now
+  lies turned by `CURL_TURN`, app.js, in the bed and the tent); from a loaf she
+  snapped up to wash her side; the wake-up shake never ran; far pats fell short.

@@ -8,8 +8,10 @@ cat") are live, build 637 (`ed3f5ec`). Next: Merlin reads `?fps` on his phone
 see step 3 in `docs/phases/22-fur-grooming.md`.
 
 ## Left
-- Phase 14b: jumps are on the preview, waiting for Merlin's look ("Jumps" in
-  `docs/phases/13-longhair-motion.md`). Then the behaviour list (brief step 6), then its Done-when clips.
+- Phase 14b: jumps, and resting and washing, are on the preview, waiting for
+  Merlin's look ("Jumps", "Resting and washing" in
+  `docs/phases/13-longhair-motion.md`). Then the rest of the behaviour list
+  (brief step 6), then its Done-when clips.
 - Known: paws slide a few cm when she sets off while turning.
 
 ## Undo

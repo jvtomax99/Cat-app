@@ -12,7 +12,7 @@ the run's commit and ignored a repeated `main` label for about an hour.
 | File | Job |
 |---|---|
 | `app.js` | The brain: state (`brain`, `pet`), behaviours, walking and jumping, camera, night, rooms, debug hooks. Big file; search by function name. |
-| `motion-cat.js` | `MotionCat`: poses (`POSES`), walk (to 1.0), trot (1.0-2.2) and gallop gaits (a dash, `ctl.sprint`, gallops from the first step; body `flex` and `saw`, level head, tail: `docs/phases/12-cat-motion.md`), foot placement and stepping, eating reach. Walk numbers from real cats: `docs/phases/07-walk-grace.md`. |
+| `motion-cat.js` | `MotionCat`: poses (`POSES`, the long-haired Mochi's own resting ones in `POSES_LONGHAIR`; read them through `this.poses`), walk (to 1.0), trot (1.0-2.2) and gallop gaits (a dash, `ctl.sprint`, gallops from the first step; body `flex` and `saw`, level head, tail: `docs/phases/12-cat-motion.md`), foot placement and stepping, eating reach. Walk numbers from real cats: `docs/phases/07-walk-grace.md`. |
 | `motion.js` | `MotionRig`: IK legs (`solveLeg`, `reachShort` = how far a leg is short of its paw), spine, head and neck, tail (`drapeTail`, bed bounds), floor contact. |
 | `cat-rig.js` | Builds the skeleton and skin weights from the Meshy model at load. |
 | `real-cat.js` | Fur, eyes, face, ears, jaw; also the classic movement (`?motion=classic`). |

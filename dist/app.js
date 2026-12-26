@@ -910,12 +910,15 @@ function yawn() { brain.yawnAt = clockNow; }
 // Waking up: head up and a look round, up onto her front legs (the rig
 // lifts her front end first), a yawn, then on her feet for a long stretch.
 function wakeStretch(then) {
-  setActivity('sit', 1.5, () => { setActivity('stretch', 2.0, () => { then?.(); later(.5, shakeOut); }); later(.5, yawn); });
+  setActivity('sit', 1.5, () => { setActivity('stretch', 2.0, LONGHAIR && !reduceMotion ? () => { setActivity('sit', 1.9, then); later(.6, shakeOut); } : then); later(.5, yawn); });
   later(.6, () => glanceAt(camera.position, 1.2));
 }
 // A shake to settle her coat: head first, running back to the tail (after a
 // brush, a stretch or a drink at the tap; now and then for no reason).
 const SHAKE = 1;
+// (Curled up asleep, the long-haired Mochi's face is round by her side: her
+// body lies turned this much, so you still see it.)
+const CURL_TURN = LONGHAIR ? 1.1 : 0;
 function shakeOut() { if (LONGHAIR && !reduceMotion && !pet.sleeping && !brain.jump && brain.activity === 'sit' && brain.mode === 'idle') { brain.shakeAt = clockNow; twitchEar(0); twitchEar(1); } }
 // How she washes (the groom activity), picked as it starts: a lick of the paw
 // and a wipe down her cheek, or round to lick the fur of her side.
@@ -1115,7 +1118,7 @@ function tapDrink() {
       brain.eatAt = layoutOf(hall).tapDrink.clone(); brain.lapStream = true;
       setActivity('drink', rand(4, 5.5), () => {
         A.tapRun(false); brain.eatAt = null; brain.lapStream = false;
-        later(.5, () => glanceAt(camera.position, 2));
+        later(.5, () => glanceAt(camera.position, 2)); later(1, shakeOut);
         setActivity('sit', rand(3, 6));
       });
       later(2, () => { if (brain.activity === 'drink') treat({water: 22, happiness: 3}); });
@@ -1531,9 +1534,9 @@ function updateCat(dt, t) {
   // In the kitchen's tent she lies along it, facing out of the front.
   const SH = place.layoutCache.sleepHeading;
   const inBed = Math.hypot(brain.pos.x - bed.position.x, brain.pos.z - bed.position.z) < place.bedRadius;
-  if (desiredHeading === null && SH != null && (a === 'sleep' || a === 'catnap') && inBed) desiredHeading = SH;
+  if (desiredHeading === null && SH != null && (a === 'sleep' || a === 'catnap') && inBed) desiredHeading = SH + CURL_TURN;
   if (desiredHeading === null && place.layoutCache.bedFace != null && ['sit', 'loaf', 'groom', 'beg'].includes(a) && inBed && !brain.perch) desiredHeading = place.layoutCache.bedFace;
-  if (desiredHeading === null && (['belly', 'sleep', 'catnap'].includes(a) || brain.mode === 'brush')) desiredHeading = angleTo(brain.pos, camera.position) + (a === 'belly' ? -1.2 : brain.mode === 'brush' ? -1.1 : -.5);
+  if (desiredHeading === null && (['belly', 'sleep', 'catnap'].includes(a) || brain.mode === 'brush')) desiredHeading = angleTo(brain.pos, camera.position) + (a === 'belly' ? -1.2 : brain.mode === 'brush' ? -1.1 : CURL_TURN || -.5);
   else if (desiredHeading === null && ['sit', 'loaf', 'beg'].includes(a)) {
     // Settled: the body only turns once the head has been turned well round
     // for a moment, and then just until she faces what she's watching.
@@ -1846,7 +1849,7 @@ function idleLife(t) {
   if (brain.perch) { perchLife(t); return; }
   if (night && Math.random() < .75 && nightLife()) return;
   const perchChoices = place === room ? ['window', 'window', 'chair'] : place === hall ? (hall.level === 'up' ? (hall.wing === 'bathroom' ? ['tapDrink', 'paperPlay', 'paperPlay', 'matNap', 'seatWatch', 'goDown'].concat(pet.energy < 50 ? ['matNap', 'matNap'] : [], pet.water < 85 ? ['tapDrink', 'tapDrink'] : []) : hall.wing === 'bedroom' ? ['bedNap', 'seatWatch', 'seatWatch', 'topLook', 'goDown', 'paperPlay'].concat(pet.energy < 50 ? ['bedNap', 'bedNap'] : []) : ['topLook', 'topLook', 'windowLook', 'windowLook', 'goDown', 'goDown', 'bedNap', 'seatWatch', 'tapDrink']) : ['stairsLook', 'doorSit', 'stairSit', 'stairSit', 'goUp', 'seatWatch']) : ['shelf', 'shelf', 'shelfHigh', 'shelfHigh', 'salmonRaid', 'faucet', 'faucet', 'pendant', 'sofa', 'throw', 'fireside', 'seaWatch'].concat(pet.energy < 50 ? ['sofa', 'fireside'] : [], pet.food < 75 ? ['salmonRaid'] : [], pet.water < 85 ? ['faucet', 'faucet'] : []);
-  const options = ['glance', 'twitch', 'tilt', 'wander', 'wander', 'groom', 'groom', 'shake', ...perchChoices, 'sunbeam'];
+  const options = ['glance', 'twitch', 'tilt', 'wander', 'wander', 'groom', 'groom', ...(LONGHAIR && brain.activity === 'sit' ? ['shake'] : []), ...perchChoices, 'sunbeam'];
   if (pet.energy > 35) options.push('solo', 'solo', 'dash');
   if (pet.happiness > 60) options.push('slowBlink', 'zoomies');
   if (pet.energy < 55) options.push('yawn', 'loaf', 'stretch');
@@ -4474,7 +4477,7 @@ function goTo(id) {
   brain.elevation = pet.sleeping ? place.bedTop : place === hall && upstairs ? hall.up : 0;
   if (place === hall && upstairs) brain.pos.copy(HOME).setY(0);
   if (living && !pet.sleeping && place.layoutCache?.livingHome) brain.pos.copy(place.layoutCache.livingHome).setY(0);
-  brain.heading = pet.sleeping ? place.layoutCache.sleepHeading ?? .6 : 0;
+  brain.heading = pet.sleeping ? (place.layoutCache.sleepHeading ?? .6) + CURL_TURN : 0;
   setActivity(pet.sleeping ? 'sleep' : 'sit');
   toy.position.copy(TOY_HOME); toyTarget.copy(TOY_HOME);
   const withHer = view.mode === 'follow';
@@ -5581,7 +5584,7 @@ function frame(now) {
   const t = clockNow;
   runTimers(t);
   if (cine) cineStep(real);
-  if (brain.mode === 'brush' && t > brain.modeUntil) { finishMode(); setActivity('sit', 4); later(1.3, shakeOut); }
+  if (brain.mode === 'brush' && t > brain.modeUntil) { finishMode(); if (LONGHAIR) { setActivity('sit', 4); later(1.3, shakeOut); } }
   // A meal or a drink that somehow never finishes mustn't lock the buttons.
   if ((brain.mode === 'feed' || brain.mode === 'drink') && t - brain.modeStart > 30) { finishMode(); setActivity('sit'); }
   // Her own catnaps restore a little energy (about 1 a minute).
