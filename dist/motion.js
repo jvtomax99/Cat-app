@@ -216,6 +216,14 @@ export class MotionRig {
       lift += -this.maxSquash - low;
       this.squash = this.maxSquash;
     }
+    // (Settling down or getting up, an elbow or a knee can meet the floor for a
+    // moment on its way past: lifted by it at once, her whole body gave a
+    // jolt. The lift comes and goes smoothly instead.)
+    if (opt.softLift && dt > 0 && (Math.abs(lift - (this.lift || 0)) > 1e-4 || Math.abs(this.softV || 0) > 1e-3)) {
+      const W = 9, d = (this.lift || 0) - lift, v = this.softV || 0, e = Math.exp(-W * dt), n = v + W * d;
+      lift += (d + n * dt) * e; this.softV = (v - W * n * dt) * e;
+      this.pose(s, t, lift);
+    } else this.softV = 0;
     this.lift = lift;
     if (!contact) this.squash = 0;
     // Paws: if a paw's own skin (pads, heel) would dip below the floor, its
@@ -324,7 +332,7 @@ export class MotionRig {
     cat.tailUp = tl.up || 0;
     cat.poseTail(t, {amp: tl.amp ?? .2, speed: tl.speed ?? 1.2, beat: tl.beat, still: tl.still, calm: tl.calm, stride: tl.stride, phase: tl.phase});
     cat.root.updateMatrixWorld(true);
-    if (tl.floor > 0) this.drapeTail(tl.floor, tl.wrap ?? 1, tl.radius ?? .2, pel, tl.bounds);
+    if (tl.floor > 0) this.drapeTail(tl.floor, tl.wrap ?? 1, tl.radius ?? .2, pel, tl.bounds, tl.around || 0);
   }
 
   // The tail lying on the floor: from its root it drops to the floor just
@@ -332,7 +340,9 @@ export class MotionRig {
   // the tail's own (lifted, swaying) shape to the draped one. bounds (a
   // circle on the floor, {x, z, r}, in the world): lying in a round bed, the
   // tail keeps inside its rim, following it round.
-  drapeTail(w, wrap, R, pel, bounds = null) {
+  // around: how far to the side it sets off from the root, in radians (0:
+  // straight back), so it can come round her instead of lying out behind.
+  drapeTail(w, wrap, R, pel, bounds = null, around = 0) {
     const B = this.B, proc = [], P = new THREE.Vector3(), cur = new THREE.Vector3(), want = new THREE.Vector3();
     for (let i = 0; i < 8; i++) proc.push(B['tail' + i].quaternion.clone());
     const rootQ = this.cat.root.getWorldQuaternion(new THREE.Quaternion()), floor = this.rootY();
@@ -342,8 +352,9 @@ export class MotionRig {
     const r0 = this.tailR[0];
     // From the root the tail curves down and back onto the floor (a smooth
     // bend, not a corner), then lies along an arc round her.
-    const C = base.clone().addScaledVector(e1, .24); C.y = floor + r0;
     const K = base.clone().addScaledVector(e1, .07); K.y = floor + r0;
+    if (around) { const b1 = e1.clone(), ca = Math.cos(around), sa = Math.sin(around); e1.multiplyScalar(ca).addScaledVector(e2, sa); e2.multiplyScalar(ca).addScaledVector(b1, -sa); }
+    const C = base.clone().addScaledVector(e1, .24 - .1 * Math.min(1, around)); C.y = floor + r0;
     const pts = [base.clone()], lens = [0];
     for (let k = 1; k <= 16; k++) {
       const s = k / 16, q = base.clone().multiplyScalar((1 - s) * (1 - s)).addScaledVector(K, 2 * s * (1 - s)).addScaledVector(C, s * s);

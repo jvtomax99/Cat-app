@@ -56,7 +56,7 @@ const SWAT_ROLL = +(AB.get('swatroll') || .2);
 // frame; paw places relative to the standing ones; angles in radians).
 const BASE = {y: 0, z: 0, x: 0, pitch: 0, roll: 0, yaw: 0, spine: 0, spineRoll: 0, spineYaw: 0, chest: 0, chestYaw: 0, scap: 0,
   fdz: 0, fdx: 0, lhx: 0, lhz: 0, rhx: 0, rhz: 0, hock: 0, wrist: 0, headPitch: 0, headYaw: 0, headRoll: 0,
-  tailLift: -.55, tailCurl: .2, tailSide: 0, tailFloor: 0, tailR: .38, tailWrap: 1};
+  tailLift: -.55, tailCurl: .2, tailSide: 0, tailFloor: 0, tailR: .38, tailWrap: 1, tailAround: 0};
 const POSES = {
   stand: {},
   // Low and ready: the chest drops between the shoulder blades, which ride up.
@@ -94,6 +94,20 @@ const POSES = {
   leap: {y: .02, pitch: -.1, spine: -.04, chest: 0, fdz: .12, lhz: -.12, rhz: -.12, tailLift: -.2, tailCurl: -.05, allFree: true},
 };
 for (const k of Object.keys(POSES)) POSES[k] = {...BASE, ...POSES[k]};
+// The long-haired Mochi at rest: her legs are longer for her body and her coat
+// hides what folds under it, so the first Mochi's resting poses had her look
+// half standing.
+const POSES_LONGHAIR = {
+  sit: {y: .2, pitch: .62, spine: .14, chest: 0, fdz: -.2, tailR: .3, tailAround: 1.7},
+  // A loaf: paws tucked away under her, chest down, head low in the ruff.
+  loaf: {y: .18, x: 0, pitch: .1, roll: .03, spine: -.12, spineRoll: 0, chest: -.25, scap: .06, fdz: .02, fdx: -.05, lhx: 0, lhz: .12, rhx: 0, rhz: .12, tailR: .28, tailAround: 1.8},
+  // Curled up, chin by her paws, her tail round to meet it.
+  sleep: {...POSES.curl, lhx: -.02, lhz: .12, rhx: .02, rhz: .12, fdz: 0, headPitch: -1, headYaw: -1, headRoll: .3, tailR: .25, tailAround: 1.9},
+  // Sat, turned round to lick the long fur of her side.
+  lick: {...POSES.sit, y: .2, pitch: .5, spine: .05, chest: -.12, fdz: -.2, spineYaw: .5, chestYaw: .5, spineRoll: .1, headYaw: .95, headPitch: -.85, headRoll: -.2, tailR: .3, tailAround: 1.7},
+  stretch: {pitch: -.42, chest: -.1, fdz: .38, scap: .06, headPitch: .15},
+  belly: {y: .2, roll: 2, spineRoll: .2, headRoll: -.8},
+};
 const CH = Object.keys(BASE);
 // How far a planted paw may be from where it belongs, forward or back and to
 // the side, before its leg runs out of reach (in her own frame).
@@ -107,6 +121,8 @@ const PART = c => /^(y|z|x|pitch|roll|yaw)$/.test(c) ? 'pelvis' : /^(spine|chest
 const TIMING = {
   down: {pelvis: [0, .85], chest: [.25, .95], scap: [.15, .8], paws: [.1, .7], head: [0, .6], tail: [.55, 1.0]},
   up: {pelvis: [.12, .65], chest: [0, .55], scap: [0, .5], paws: [0, .4], head: [0, .45], tail: [0, .6]},
+  // Off her back: round on to her belly in one long roll.
+  unroll: {pelvis: [0, 1.1], chest: [.05, 1.1], scap: [.2, .8], paws: [.1, .9], head: [0, .8], tail: [.2, 1]},
   // Getting up from lying: head up first, then she pushes up on her front
   // legs while her back end stays down, and only then do the hips rise.
   rise: {head: [0, .45], chest: [.15, .6], scap: [.15, .55], paws: [.1, .5], pelvis: [.6, .65], tail: [.6, .7]},
@@ -120,13 +136,14 @@ const TRACK = .42;
 // Slow, never quite repeating drift, about -1 to 1: for small shifts at rest.
 const drift = (t, k) => (Math.sin(t * .43 + k) + Math.sin(t * .27 + k * 2.3) + .6 * Math.sin(t * .71 + k * 4.1)) / 2.6;
 const _m = new THREE.Vector3(), _s = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);
-const LOW = new Set(['sit', 'loaf', 'sleep', 'curl', 'beg', 'belly', 'drape']);
+const LOW = new Set(['sit', 'lick', 'loaf', 'sleep', 'curl', 'beg', 'belly', 'drape']);
 const LYING = new Set(['loaf', 'sleep', 'curl', 'belly', 'drape']);
 
 export class MotionCat {
   constructor(cat) {
     this.cat = cat;
-    this.poses = POSES; // (for the QA tools)
+    this.poses = {...POSES};
+    if (cat.longhair) for (const k in POSES_LONGHAIR) this.poses[k] = {...POSES[k], ...POSES_LONGHAIR[k]};
     this.rig = new MotionRig(cat, {sampleEvery: 7});
     this.rig.enableSoftFloor(0);
     const S = this.rig.stance;
@@ -247,14 +264,14 @@ export class MotionCat {
     // (Straight ahead at a walk or trot; turning, she needs the wider stance.)
     this.trackW = damp(this.trackW || 0, walking && speed > .2 && !ctl.ground ? clamp(1.3 - Math.abs(this.yawRate) / 1.2, 0, 1) * (1 - (this.runW || 0)) : 0, 5, dt);
     // --- Pose channels ------------------------------------------------------
-    let name = POSES[ctl.pose] ? ctl.pose : 'stand';
+    let name = this.poses[ctl.pose] ? ctl.pose : 'stand';
     // (Coming down, she's already folding into the crouch she lands in.)
     if (ctl.air >= 0 || (ctl.lift || 0) > .1) name = ctl.jump?.land > 0 ? 'crouch' : 'leap';
     if (name !== this.poseName) {
       const goingDown = LOW.has(name) && !LOW.has(this.poseName);
       const goingUp = !LOW.has(name) && LOW.has(this.poseName);
       const rising = LYING.has(this.poseName) && this.poseName !== 'belly' && (name === 'sit' || name === 'beg'), lyingDown = LYING.has(name) && !LYING.has(this.poseName);
-      this.timing = rising ? TIMING.rise : goingDown || lyingDown ? TIMING.down : goingUp ? TIMING.up : LYING.has(name) ? TIMING.settle : TIMING.quick;
+      this.timing = this.poseName === 'belly' && this.cat.longhair && LOW.has(name) ? TIMING.unroll : rising ? TIMING.rise : goingDown || lyingDown ? TIMING.down : goingUp ? TIMING.up : LYING.has(name) ? TIMING.settle : TIMING.quick;
       if ((ctl.poseRate ?? 6) >= 9 && !goingDown && !goingUp && !rising && !lyingDown) this.timing = TIMING.quick;
       // (The new pose picks up how the body was already moving and hands
       // over within a fraction of a second: starting from a standstill,
@@ -262,7 +279,7 @@ export class MotionCat {
       this.v0 = {}; for (const k of CH) this.v0[k] = clamp(this.chV?.[k] || 0, -3, 3);
       this.from = {...this.ch}; this.poseName = name; this.poseAt = t;
     }
-    const P = POSES[name], since = t - this.poseAt, carry = (since + dt) * Math.exp(-(since + dt) / .06);
+    const P = this.poses[name], since = t - this.poseAt, carry = (since + dt) * Math.exp(-(since + dt) / .06);
     const before = {...this.ch};
     for (const c of CH) {
       const [delay, dur] = this.timing[PART(c)];
@@ -270,10 +287,10 @@ export class MotionCat {
       // (Pelvis height is kept as an actual height: the resting poses give
       // theirs directly, the others relative to her standing height.)
       let target = c === 'y' && !P.abs ? this.h0 + P.y : P[c];
-      if (c === 'fdz' && (name === 'sit' || name === 'beg')) target -= this.sitBack;
+      if (c === 'fdz' && (name === 'sit' || name === 'beg' || name === 'lick')) target -= this.sitBack;
       // Crouched but on the move (chasing a toy): she runs nearly upright;
       // the low crouch is for stalking, standing still or creeping.
-      if (name === 'crouch' && this.walkW > 0) target = lerp(target, c === 'y' ? this.h0 + POSES.stand.y : POSES.stand[c], wwE * .85);
+      if (name === 'crouch' && this.walkW > 0) target = lerp(target, c === 'y' ? this.h0 + this.poses.stand.y : this.poses.stand[c], wwE * .85);
       // (A stretch isn't held still: she sinks into it, front paws pushing
       // further out, then eases back a little before getting up.)
       if (name === 'stretch' && /^(pitch|chest|fdz|z)$/.test(c)) target *= .75 + .4 * Math.sin(Math.PI * clamp((t - this.poseAt - .3) / 1.6, 0, 1));
@@ -441,7 +458,7 @@ export class MotionCat {
 
     // --- State for the rig -------------------------------------------------------
     const S = this.S, ww = this.walkW;
-    const low = POSES[name].abs;
+    const low = this.poses[name].abs;
     // Carried a touch lower while walking, dipping as each hind leg swings.
     // Galloping, she bounds: up off the hind legs, the back flexing as the
     // legs gather under her and stretching out as they reach.
@@ -512,9 +529,14 @@ export class MotionCat {
         // its back to her tongue, rising a little with each lick.
         const mouth = root.worldToLocal(this.cat.bones.jaw.localToWorld(_m.set(0, -.015, .14))).clone();
         free = true;
-        local.copy(this.groomPaw.lerp(mouth.add(_m.set(.01, -.075 + Math.max(0, Math.sin(t * 7)) * .02, -.035)), 1 - Math.exp(-10 * dt)));
-        pitch = -1.6;
-      } else if (k === 'LF') this.groomPaw.copy(local);
+        this.groomW = this.cat.longhair ? damp(this.groomW || 0, 1, 7, dt) : 1;
+        mouth.add(_m.set(.01, -.075 + Math.max(0, Math.sin(t * 7)) * .02, -.035));
+        // (Then the damp paw goes over her face: up beside the eye, and down
+        // her cheek to the muzzle.)
+        if (ctl.wipe > 0) mouth.lerp(root.worldToLocal(this.cat.bones.head.localToWorld(_m.set(.115, .06 - .12 * ctl.wipeDown, .12))), ctl.wipe);
+        local.copy(this.groomPaw.lerp(mouth, 1 - Math.exp(-(this.cat.longhair ? 12 : 10) * this.groomW * dt)));
+        pitch = lerp(pitch, -1.6, this.groomW);
+      } else if (k === 'LF') { this.groomPaw.copy(local); this.groomW = 0; }
       // (The pat: the paw comes up bent beside her chest, its wrist hanging,
       // draws back a little, then hooks up and over and comes down on the
       // thing, the wrist flicking flat as it lands.)
@@ -535,14 +557,22 @@ export class MotionCat {
         if (k[1] === 'F') { local.y += .12 * (1 - .75 * reach); local.z += .07 * reach; pitch = lerp(-.3, .2, reach); }
         else { local.y += .08 * (1 - push) * (1 - .5 * reach) - .02 * push; local.z += -.1 * push + .06 * reach; pitch = lerp(lerp(-.6, .5, push), -.25, reach); }
       }
+      // On her back: the front paws folded over her chest, the hind legs
+      // loose to either side, going round with her as she rolls.
+      if (this.cat.longhair && c.roll > .8) {
+        const w = smoother((c.roll - .8) / 1.2), L = k[0] === 'L' ? 1 : -1, f = k[1] === 'F';
+        this.backQ ??= new THREE.Quaternion(); this.backE ??= new THREE.Euler();
+        _m.set(L * (f ? .09 : .17), f ? -.3 : -.27, f ? S.frontZ - S.hips.z - .04 : .1).applyQuaternion(this.backQ.setFromEuler(this.backE.set(0, 0, -c.roll))).add(pelvis.pos);
+        local.lerp(_m, w); pitch = lerp(pitch, f ? -1.2 : -.6, w); free = true;
+      }
       if (name === 'drape') { local.y -= k[1] === 'F' ? .34 : .36; local.z += k[1] === 'F' ? .2 : -.16; pitch = k[1] === 'F' ? .7 : 1; }
       // (From one job to the next, pushing to trailing, flying to standing, a
       // paw goes over in about a tenth of a second, not in one frame. A paw
       // touching down just stops there.)
-      const job = J ? pw.mode : 'ground';
-      if (pw.job && pw.job !== job && job !== 'touch' && (J || pw.job !== 'ground')) pw.ease = {off: pw.at.clone().sub(local), pitch: pw.atPitch - pitch, t: 0};
+      const job = J ? pw.mode : ctl.groom && k === 'LF' && this.cat.longhair ? 'groom' : 'ground';
+      if (pw.job && pw.job !== job && job !== 'touch' && (J || pw.job !== 'ground')) pw.ease = {off: pw.at.clone().sub(local), pitch: pw.atPitch - pitch, t: 0, w: pw.job === 'groom' ? 11 : 32}; // (washing, it's put down gently)
       if (pw.ease) {
-        const E = pw.ease, w = 32 * (E.t += dt), g = (1 + w) * Math.exp(-w);
+        const E = pw.ease, w = E.w * (E.t += dt), g = (1 + w) * Math.exp(-w);
         local.addScaledVector(E.off, g); pitch += E.pitch * g;
         if (g < .01) pw.ease = null;
       }
@@ -562,6 +592,10 @@ export class MotionCat {
       + (ctl.purr ? Math.sin(t * 55) * .004 : 0);
     const head = ctl.head || {yaw: 0, pitch: 0, roll: 0};
     const tl = ctl.tail || {amp: .25, speed: 1.4};
+    // Shaking herself out: a quick twist from side to side that starts at her
+    // head and runs back through chest and hips, dying away.
+    const shook = lag => { const q = ctl.shake === undefined ? 1 : ctl.shake - lag; return q <= 0 || q >= 1 - lag ? 0 : Math.sin(Math.PI * Math.pow(q / (1 - lag), .7)) * Math.sin(q * Math.PI * 2 * 5.5); };
+    if (ctl.shake < 1) pelvis.roll += .06 * shook(.24);
     // Her head stays level while the body bounds under it: the neck takes up
     // most of the rise and fall (the rig aims it at her head's usual height).
     this.headAvg = damp(this.headAvg ?? rig.headY0 ?? 0, rig.headY0 ?? 0, rw > .05 ? 2.5 : 30, dt);
@@ -585,14 +619,14 @@ export class MotionCat {
     T.beat += T.speed * 2 * dt;
     const state = {
       pelvis,
-      spine: {yaw: c.spineYaw - .5 * pelvis.yaw * ww + .03 * drift(t, 5) * this.restW + .02 * ((sw.LF || 0) - (sw.RF || 0)) * ww - (ctl.wiggle || 0) * Math.sin(t * 20) * .08, pitch: c.spine - rw * .17 * flex - .1 * out * dip, roll: c.spineRoll + chestRoll * .5},
+      spine: {yaw: c.spineYaw - .5 * pelvis.yaw * ww + .03 * drift(t, 5) * this.restW + .02 * ((sw.LF || 0) - (sw.RF || 0)) * ww - (ctl.wiggle || 0) * Math.sin(t * 20) * .08, pitch: c.spine - rw * .17 * flex - .1 * out * dip, roll: c.spineRoll + chestRoll * .5 + .1 * shook(.12)},
       chest: {yaw: c.chestYaw - rock + .22 * lean + .2 * out, pitch: c.chest - .035 * ww - rw * (.02 + .07 * flex) - (.06 * lean + .2 * out) * (.4 + .6 * dip), roll: chestRoll * .5 + SWAT_ROLL * lean},
-      head: {yaw: head.yaw + c.headYaw, pitch: head.pitch + c.headPitch - (.1 + .2 * dip) * lean - .12 * out, roll: (head.roll || 0) + c.headRoll + SWAT_ROLL * .6 * lean},
+      head: {yaw: head.yaw + c.headYaw, pitch: head.pitch + c.headPitch - (.1 + .2 * dip) * lean - .12 * out, roll: (head.roll || 0) + c.headRoll + SWAT_ROLL * .6 * lean + .42 * shook(0)},
       neckShare: .5 + .25 * rw, headLevel: {y: this.headAvg, w: .9 * rw}, headSide: {x: this.headSideAvg, w: .85 * wwE * (1 - rw) * smoother((t - (this.airAt ?? -9) - .6) / .5)},
       scap: {L: scapFor('LF'), R: scapFor('RF')},
       paws,
       tail: {lift: lerp(c.tailLift, 0, stream) + this.tailBob, curl: lerp(c.tailCurl, .04, stream), side: c.tailSide + this.tailLag, up: T.up, amp: T.amp, speed: T.speed, beat: T.beat, calm: T.calm * (1 - wwE), still: ctl.still, stride: wwE * (1 - rw), phase: this.phase,
-        floor: air ? 0 : c.tailFloor, wrap: c.tailWrap, radius: c.tailR, bounds: ctl.tailBounds, solids: ctl.tailSolids},
+        floor: air ? 0 : c.tailFloor, wrap: c.tailWrap, radius: c.tailR, around: c.tailAround, bounds: ctl.tailBounds, solids: ctl.tailSolids},
       breathe: breath, face: ctl.face, look: ctl.look,
     };
     // Soft contact on her support surface (not mid-air).
@@ -608,6 +642,6 @@ export class MotionCat {
     // popped up 5 cm.)
     if (air) this.airAt = t;
     const grounded = low || settled || c.tailFloor > .05 || this.walkW < .5 || t - (this.airAt ?? -9) < .6;
-    rig.apply(state, dt, t, {contact: !unsupported && grounded, bodyFloor: name !== 'drape' && (air || grounded), floor: J ? J.floor : 0});
+    rig.apply(state, dt, t, {contact: !unsupported && grounded, bodyFloor: name !== 'drape' && (air || grounded), softLift: !!this.cat.longhair && !air && LOW.has(name) && name !== 'drape', floor: J ? J.floor : 0});
   }
 }

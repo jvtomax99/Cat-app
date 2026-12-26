@@ -910,8 +910,22 @@ function yawn() { brain.yawnAt = clockNow; }
 // Waking up: head up and a look round, up onto her front legs (the rig
 // lifts her front end first), a yawn, then on her feet for a long stretch.
 function wakeStretch(then) {
-  setActivity('sit', 1.5, () => { setActivity('stretch', 2.0, then); later(.5, yawn); });
+  setActivity('sit', 1.5, () => { setActivity('stretch', 2.0, () => { then?.(); later(.5, shakeOut); }); later(.5, yawn); });
   later(.6, () => glanceAt(camera.position, 1.2));
+}
+// A shake to settle her coat: head first, running back to the tail (after a
+// brush, a stretch or a drink at the tap; now and then for no reason).
+const SHAKE = 1;
+function shakeOut() { if (LONGHAIR && !reduceMotion && !pet.sleeping && !brain.jump && brain.activity === 'sit' && brain.mode === 'idle') { brain.shakeAt = clockNow; twitchEar(0); twitchEar(1); } }
+// How she washes (the groom activity), picked as it starts: a lick of the paw
+// and a wipe down her cheek, or round to lick the fur of her side.
+function washNow(t) {
+  const w = brain.wash ??= {for: null, side: false};
+  if (w.for !== brain.actStart) { w.for = brain.actStart; w.side = LONGHAIR && brain.mode === 'idle' && !brain.perch && brain.actUntil - t > 2 && Math.random() < .45; }
+  // (Two and a bit licks, then the wipe.)
+  const u = (t - brain.actStart) % 2.3;
+  w.wipe = !LONGHAIR || w.side ? 0 : smoothstep(u, .95, 1.25) * (1 - smoothstep(u, 1.95, 2.25)); w.down = smoothstep(u, 1.25, 1.95);
+  return w;
 }
 function glanceAt(point, seconds) { brain.glance = point.clone(); brain.glanceUntil = clockNow + seconds; }
 function twitchEar(side = Math.random() < .5 ? 0 : 1, strength = 1) { cat.twitchEar(side, strength); }
@@ -1688,7 +1702,9 @@ function updateCat(dt, t) {
     R.pitch = clamp(R.pitch + ev * 3 * dt, -.6, .25);
   } else for (const k in R) R[k] = damp(R[k], 0, 4, dt);
   if ((a === 'eat' || a === 'drink') && t - brain.actStart > .35) { yaw = 0; pitch = (brain.lapStream ? -.25 : -.85) + R.pitch + Math.sin(t * 7) * (a === 'eat' ? .04 : .02); }
-  if (a === 'groom') { yaw = .35; pitch = -.3 + Math.sin(t * 5) * .1; roll = .2; }
+  const wash = a === 'groom' ? washNow(t) : null;
+  if (wash?.side) { yaw = 0; pitch = Math.sin(t * 6) * .13; roll = 0; }
+  else if (wash) { yaw = .35 + .1 * wash.wipe; pitch = -.3 + Math.sin(t * 5) * .1 * (1 - wash.wipe) - .2 * wash.wipe * (.4 + .6 * wash.down); roll = .2 + .2 * wash.wipe; }
   // Rubbing her cheek against your hand.
   if (t < brain.rubUntil && !['sleep', 'belly', 'eat', 'drink'].includes(a)) { const k = Math.min(1, (brain.rubUntil - t) * 2); roll += Math.sin(t * 6.5) * .28 * k; yaw += Math.sin(t * 3.2) * .12 * k; pitch += .08 * k; }
   pitch += yawnPitch;
@@ -1716,7 +1732,7 @@ function updateCat(dt, t) {
   if (a === 'sleep') { pose = 'sleep'; tail = {amp: .05, speed: .5}; }
   // (At the faucet she sits in the sink and laps at the trickle.)
   if (a === 'eat' || a === 'drink') { pose = a === 'drink' && brain.lapStream ? 'sit' : 'eat'; tail = {amp: .45, speed: 1.2}; }
-  if (a === 'groom') pose = 'sit';
+  if (a === 'groom') pose = wash.side ? 'lick' : 'sit';
   if (a === 'belly') { pose = 'belly'; tail = {amp: .5, speed: 2}; }
   if (a === 'stretch') { pose = 'stretch'; poseRate = 3.5; }
   if (a === 'beg') { pose = 'beg'; tail = {amp: .4, speed: 2}; }
@@ -1763,7 +1779,7 @@ function updateCat(dt, t) {
   cat.update(dt, t, {
     pose, poseRate, walk, wiggle: wiggle * motion, lift: lift * motion, knead, purr: knead && pet.sound,
     sprint: a === 'walk' && typeof brain.run === 'number' && brain.run >= 2.5,
-    groom: a === 'groom', swat, swatReach, swatLean, swatAt: a === 'swat' ? brain.swatAt : null, head: brain.head, reach: brain.reach, look: brain.look, face, tail,
+    groom: a === 'groom' && !wash.side, wipe: wash?.wipe || 0, wipeDown: wash?.down || 0, shake: brain.shakeAt != null ? clamp((t - brain.shakeAt) / SHAKE, 0, 1) : 1, swat, swatReach, swatLean, swatAt: a === 'swat' ? brain.swatAt : null, head: brain.head, reach: brain.reach, look: brain.look, face, tail,
     still: reduceMotion, // (no idle swaying or flicks)
     tailUp: t < brain.tailUpUntil && !['sleep', 'belly', 'loaf'].includes(a) ? 1 : 0,
     // (For the new movement: how far through a jump she is, which way, and
@@ -1830,7 +1846,7 @@ function idleLife(t) {
   if (brain.perch) { perchLife(t); return; }
   if (night && Math.random() < .75 && nightLife()) return;
   const perchChoices = place === room ? ['window', 'window', 'chair'] : place === hall ? (hall.level === 'up' ? (hall.wing === 'bathroom' ? ['tapDrink', 'paperPlay', 'paperPlay', 'matNap', 'seatWatch', 'goDown'].concat(pet.energy < 50 ? ['matNap', 'matNap'] : [], pet.water < 85 ? ['tapDrink', 'tapDrink'] : []) : hall.wing === 'bedroom' ? ['bedNap', 'seatWatch', 'seatWatch', 'topLook', 'goDown', 'paperPlay'].concat(pet.energy < 50 ? ['bedNap', 'bedNap'] : []) : ['topLook', 'topLook', 'windowLook', 'windowLook', 'goDown', 'goDown', 'bedNap', 'seatWatch', 'tapDrink']) : ['stairsLook', 'doorSit', 'stairSit', 'stairSit', 'goUp', 'seatWatch']) : ['shelf', 'shelf', 'shelfHigh', 'shelfHigh', 'salmonRaid', 'faucet', 'faucet', 'pendant', 'sofa', 'throw', 'fireside', 'seaWatch'].concat(pet.energy < 50 ? ['sofa', 'fireside'] : [], pet.food < 75 ? ['salmonRaid'] : [], pet.water < 85 ? ['faucet', 'faucet'] : []);
-  const options = ['glance', 'twitch', 'tilt', 'wander', 'wander', 'groom', ...perchChoices, 'sunbeam'];
+  const options = ['glance', 'twitch', 'tilt', 'wander', 'wander', 'groom', 'groom', 'shake', ...perchChoices, 'sunbeam'];
   if (pet.energy > 35) options.push('solo', 'solo', 'dash');
   if (pet.happiness > 60) options.push('slowBlink', 'zoomies');
   if (pet.energy < 55) options.push('yawn', 'loaf', 'stretch');
@@ -1870,7 +1886,8 @@ function idleLife(t) {
   if (choice === 'yawn') { yawn(); if (Math.random() < .5) setTimeout(() => say(pick(['*yawn*… so cozy.', 'Mmm… nap soon?'])), 900); }
   if (choice === 'loaf') setActivity('loaf', rand(6, 11));
   if (choice === 'stretch') { setActivity('stretch', 1.9); setTimeout(yawn, 400); }
-  if (choice === 'groom') setActivity('groom', rand(2.2, 3.5));
+  if (choice === 'groom') setActivity('groom', LONGHAIR ? rand(3.6, 7) : rand(2.2, 3.5));
+  if (choice === 'shake') shakeOut();
   if (choice === 'wander') walkTo(randomRugPoint(), () => setActivity(pick(['sit', 'sit', 'loaf']), rand(3, 7)));
   if (choice === 'zoomies') {
     say(pick(['Zoomies!!', 'Nyoom!']), 1600);
@@ -2635,7 +2652,7 @@ function drinkFaucet() {
     brain.eatAt = S.drink.clone(); brain.lapStream = true;
     setActivity('drink', rand(4, 5.5), () => {
       kitchen.faucetRun(false); brain.eatAt = null; brain.lapStream = false;
-      later(.5, () => glanceAt(camera.position, 2));
+      later(.5, () => glanceAt(camera.position, 2)); later(1, shakeOut);
       // A moment in the sink, sometimes a longer one, then out.
       setActivity('sit', Math.random() < .3 ? rand(8, 14) : rand(2.5, 4), () => { if (inSink()) outOfSink(() => setActivity('sit', rand(3, 5))); });
     });
@@ -5564,7 +5581,7 @@ function frame(now) {
   const t = clockNow;
   runTimers(t);
   if (cine) cineStep(real);
-  if (brain.mode === 'brush' && t > brain.modeUntil) finishMode();
+  if (brain.mode === 'brush' && t > brain.modeUntil) { finishMode(); setActivity('sit', 4); later(1.3, shakeOut); }
   // A meal or a drink that somehow never finishes mustn't lock the buttons.
   if ((brain.mode === 'feed' || brain.mode === 'drink') && t - brain.modeStart > 30) { finishMode(); setActivity('sit'); }
   // Her own catnaps restore a little energy (about 1 a minute).
